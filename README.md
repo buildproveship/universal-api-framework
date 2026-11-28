@@ -307,6 +307,22 @@ Not covered: tenant access, download expiry and provenance (AC 6), regeneration 
 
 `src/run-lifecycle/` is the bounded-run library for RRDAPI-3; it is not yet wired to a command-line entrypoint. It provides a retry-key registry (same key and inputs return the same run, changed inputs conflict), a bounded executor (concurrency limit, one time limit, cancellation; in-flight work is reported unresolved, unstarted scenarios `not-run`, finished results kept), distinct exit codes (`pass` 0, `assertion-failure` 1, `not-run` 2, `cancelled` 3, `infrastructure-error`/`timed-out` 4), a retry rule that never repeats an uncertain modifying request unless marked safe, a request-spacing rate limiter, and per-run state and temporary directories. It sends no request itself and enables no CI trigger or evidence upload.
 
+## Draft contract-test suggestions
+
+`src/suggestions/` (RRDAPI-15) turns an operation inventory into deterministic draft cases. Rules only: no AI provider,
+no network, no execution.
+
+- `generateSuggestions` proposes a status check per documented response and a response-schema check where a body schema
+  exists. Each suggestion carries the spec hash and version, the source pointer, the rules version, its inputs, risks
+  (`authentication`, `destructive`, `mutating`), gaps (missing sample data, business outcome not in the specification)
+  and limitations. All are unapproved drafts with execution `disabled-until-approved`.
+- `reconcileSuggestions` compares a regenerated set with the reviewed one: stable IDs prevent duplicates, customer edits
+  are kept, unchanged cases keep their review, changed cases keep their edit but their review becomes `stale`, and
+  removed cases are listed, not deleted.
+
+Not covered: writing accepted cases to Test Management with the exact paired review, Test Data Management recipe
+references, reviewer identity and cross-scope denial. Those need the shared TCM and TDM contracts.
+
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).
