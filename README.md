@@ -323,6 +323,22 @@ no network, no execution.
 Not covered: writing accepted cases to Test Management with the exact paired review, Test Data Management recipe
 references, reviewer identity and cross-scope denial. Those need the shared TCM and TDM contracts.
 
+## Run report and evidence redaction
+
+`src/report/` (RRDAPI-4) builds the local machine-readable (`buildRunReport`) and readable (`renderReport`) run report.
+Nothing is uploaded; sending evidence anywhere is a separate opt-in step.
+
+- Only a `passed` scenario counts as passed. Blocked, skipped, cancelled and errored scenarios need a reason, which the
+  report shows. A failure shows the scenario, failed step, expected and safe actual outcome.
+- Provenance identifies the run and attempt, spec version and hash, case references, artifact hash, generator and runtime
+  versions, an environment reference (an id, never an address or credentials) and the contract version. Coverage is
+  labelled contract coverage, not reviewed business-workflow coverage. Selected and omitted assertions are listed.
+- Redaction is by allowlist (`redact.ts`): only listed headers and body fields keep values, URL credentials and query
+  values are removed, and a body that is not JSON or holds secret-like content is withheld whole and listed under
+  "Evidence withheld".
+
+Not covered: scoped historical retrieval, opt-in upload with a preview, and ingestion into the central result store.
+
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).
