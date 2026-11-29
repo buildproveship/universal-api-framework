@@ -1,3 +1,4 @@
+import canonicalize from "canonicalize";
 import { createHash } from "node:crypto";
 import type {
   BindingValidator,
@@ -54,17 +55,6 @@ function isExactOrigin(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(
-      ([a], [b]) => a.localeCompare(b),
-    );
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -126,7 +116,9 @@ export async function prepareRunSettings(
   }
   if (problems.length > 0) return { ok: false, problems };
 
-  const hash = createHash("sha256").update(canonical(input)).digest("hex");
+  const hash = createHash("sha256")
+    .update(canonicalize(input) ?? "")
+    .digest("hex");
   return {
     ok: true,
     snapshot: deepFreeze(structuredClone({ ...input, hash })),
