@@ -339,6 +339,10 @@ Nothing is uploaded; sending evidence anywhere is a separate opt-in step.
 
 Not covered: scoped historical retrieval, opt-in upload with a preview, and ingestion into the central result store.
 
+## Safe run settings
+
+`src/run-settings/` admits a run only when every prerequisite is present, and sends no request itself. `prepareRunSettings` returns a frozen, hashed snapshot (or named missing prerequisites) after checking customer execution approval, exact approved origins and methods, scope of every credential and data reference, explicit scope for production and `DELETE`, limits, and the jointly approved case/recipe/data revisions through an injected validator (stale, revoked or unavailable never falls back to approved). `approveRequest` checks any request or redirect against the snapshot only; servers named by an imported specification grant nothing. `resolveCredentials` reads values from the customer environment at run time. `createRedactor` hides sensitive keys and literal secrets. `reserveLeases`/`releaseLeases` and `runCleanup` use injected TDM and target ports; cleanup touches only records this run created in its own scope and never claims restoration. Not yet wired to a command-line entrypoint or real TCM/TDM clients.
+
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).
