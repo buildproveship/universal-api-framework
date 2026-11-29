@@ -29,6 +29,14 @@ This is the owner's standing rule for every project. A project's own rules may a
 - **Approval is the owner's.** Silence, a green build, a merged pull request or an agent's own review is not approval. When a design is ready for review, say where it is and what is waiting for approval.
 - **No approved design, no implementation.** If asked to implement something that has no approved design, add the design to the library first, mark it for review, and report that implementation is waiting on approval. Fixing a bug that does not change a design is not covered.
 
+## Design and product rules (all agents)
+
+Load `skills/buildproveship-rules/SKILL.md` at the start of any design, product or feature work: its owner rules always,
+its design rules for any screen or copy, and the file for the product you work on. When the owner decides something,
+update that file in pamirascent/code-governance in the same piece of work as the Jira comment, and put a `Rules:` line
+in the commit (the shared `commit-msg` hook checks it). This applies to every agent: Claude, Codex and ChatGPT,
+Copilot, local models and the product's Bedrock agents.
+
 ## Code quality (all changes)
 
 Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done: no legacy
