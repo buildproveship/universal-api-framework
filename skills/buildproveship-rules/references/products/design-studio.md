@@ -24,6 +24,9 @@ or Wix without Jira or technical knowledge.
 - 2026-11-25: Customers design their reporting dashboards here; the reporting engine only displays them. One dashboard
   contract, no second builder.
 - 2026-11-25: AI screen proposals start on a small model; a customer may pick a bigger one and sees it use quota faster.
+- 2026-11-29: Screens made by agents or by AI pass the design gate (`agentGateFindings`) before they reach In review;
+  `studio:put` is the only way agents save screens, and it needs `<name>.dark.png`, `.light.png` and `.stress.png`
+  self-review screenshots beside the page (RRDSCRUM-804).
 
 ## Where things are
 

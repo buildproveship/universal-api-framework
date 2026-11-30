@@ -13,7 +13,7 @@ then import it. Everything is on GitHub Packages (`@buildproveship:registry=http
 | Gherkin case-ID derivation                                            | `@buildproveship/test-management/gherkin-cases/v1`       | test-management                |
 | contract types (`DraftScope`, `ConfigurationVersion`, …)              | `@buildproveship/test-management/contracts/v1`           | test-management                |
 | seeded Dev accounts, codes, invitations                               | `@buildproveship/test-data-management/dev-fixtures/v1`   | test-data-management           |
-| ESLint, Prettier, tsconfig base, Renovate preset, guardrails          | `@buildproveship/config`                                 | config                         |
+| ESLint, Prettier, tsconfig base, Renovate preset, guardrails          | `@pamirascent/code-governance`                           | config                         |
 | v8 components and CSS                                                 | `@buildproveship/ui-web/v8`                              | frontend-ui                    |
 | design tokens, status registry                                        | `@buildproveship/tokens`                                 | frontend-ui                    |
 | Playwright/Cucumber execution framework                               | `@buildproveship/playwright-framework`                   | universal-playwright-framework |

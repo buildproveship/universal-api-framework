@@ -24,13 +24,13 @@
     "test:performance": "node --test --test-concurrency=1 --test-reporter=spec tests/performance/*.test.ts",
     "perf:dev:fixture-fail": "node performance/run.ts --profile dev --workload dev-smoke --fixture failing",
     "perf:dev:baseline": "node performance/run.ts --profile dev --workload dev-baseline",
-    "check:guardrails": "releaseready-guardrails",
+    "check:guardrails": "buildproveship-guardrails",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails && npm test && npm run test:performance",
-    "prepare": "releaseready-hooks install"
+    "prepare": "buildproveship-hooks install"
   },
   "devDependencies": {
     "@apidevtools/json-schema-ref-parser": "^16.0.8",
-    "@buildproveship/config": "^5.1.0",
+    "@pamirascent/code-governance": "^11.0.0",
     "@openapitools/openapi-generator-cli": "2.44.0",
     "@types/k6": "0.54.2",
     "@types/node": "22.19.0",
@@ -47,7 +47,7 @@
     "canonicalize": "5.1.0",
     "yaml": "2.9.1"
   },
-  "prettier": "@buildproveship/config/prettier",
+  "prettier": "@pamirascent/code-governance/prettier",
   "license": "Apache-2.0",
   "exports": {
     "./test-data-restore/v1": {

@@ -13,10 +13,36 @@ These apply to every product and every agent. Product files add to them.
 ## Findings and bugs
 
 - 2026-11-27: Every issue found while testing becomes a Jira Bug at once (RRDSCRUM for product, RRDPLAT for platform),
-  with one journey label and a "Prevention (same change)" section.
+  with its product label (see Jira tickets) and a "Prevention (same change)" section.
 - 2026-11-28: Every finding from the owner's checks is a missed requirement: a Story, or a Bug when it is a defect.
+- 2026-11-29: When the owner sends a list of issues for one screen and asks for one Bug, every issue on that list, and
+  every later issue he finds on that screen, goes into that one Bug as a numbered item (actual, expected, guard), even a
+  missing capability; it is designed first and built after the layout fixes (RRDSCRUM-856).
 - 2026-11-28: Every Bug ships with a guard (a test or a shared guardrail) that fails if the fix is removed, so it never
   comes back for the owner or a customer. Tell the owner how it is avoided next time, including by the Bedrock agents.
+- 2026-11-30: A store or file with permission requirements (a private data folder, a 0600 secret) must fix itself at
+  startup, or fail loudly with the path and the reason, and exit non-zero. Never a silent exit or a generic message.
+  Dev, UAT and Production starts run the same preflight and print what it changed (RRDSCRUM-897).
+- 2026-11-29: A UI fix is done only when the deployed-build check passes on the running environment at real window
+  sizes (including the owner's), browser zoom 100-200% and both themes. Never report a fix as fixed or live from CI
+  alone. The same check gates every UAT and Production release; a failure blocks or rolls back (RRDSCRUM-832).
+- 2026-11-29: Every owner-found UI bug adds a row to the deployed-build check, so it is caught on every environment, for
+  the owner and for every customer (RRDSCRUM-832).
+- 2026-11-29: The last step before a screen built from an approved design counts as done is an automated visual test
+  that compares the deployed screen with the approved Design Studio version, in Dark and Light, at the deployed-build
+  check's window sizes and zoom. Approving a design makes it the baseline; only the design owner accepts a difference,
+  never an agent. The same applies to customers' designs (RRDSCRUM-836).
+
+## Jira tickets
+
+- 2026-11-29: Every Jira ticket (RRDSCRUM, RRDTM, RRDTDM, RRDINS, BPS, RRDPLAT, RRDAPI, RRDWEB, RRDMOBILE, RRDPT)
+  carries exactly one product label, set when the ticket is created: `product-design-studio`, `product-test-management`, `product-test-data`,
+  `product-visual-testing`, `product-runs-evidence`, `product-portal` (portal, Overview, sign-in, onboarding, account,
+  billing, tutorials), `product-insights`, `product-community` (QA Community and freelancing), `product-jira-app`,
+  `product-code-quality` (customer code-quality and security scanning), `product-custom-apps` (Build and Ship apps for
+  clients) or `product-platform` (CI, infrastructure, repos, brand, agents; cross-cutting). Work that also touches
+  other products adds an `also-<product>` label for each, for example `also-jira-app`. Never invent another product
+  label; ask the owner first. The "Open tickets with no product" filter must stay empty.
 
 ## Brand and wording
 

@@ -1,4 +1,4 @@
-# Runs before the Copilot coding agent starts, so it can run `npx releaseready-hooks verify` and its commit hooks.
+# Runs before the Copilot coding agent starts, so it can run `npx buildproveship-hooks verify` and its commit hooks.
 name: Copilot setup steps
 on: workflow_dispatch
 permissions:

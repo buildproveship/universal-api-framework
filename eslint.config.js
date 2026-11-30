@@ -1,9 +1,9 @@
-// ESLint: the shared @buildproveship/config rules plus this repo's local settings, each with its reason.
-import { releaseready } from "@buildproveship/config/eslint";
+// ESLint: the shared @pamirascent/code-governance rules plus this repo's local settings, each with its reason.
+import { buildproveship } from "@pamirascent/code-governance/eslint";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig(
-  releaseready({
+  buildproveship({
     tsconfigRootDir: import.meta.dirname,
     // Three programs: src + smoke tests (built to dist/), the type-stripped performance harness, and the k6
     // scripts. Only tsconfig.json is discoverable by the project service, so they are listed explicitly.
