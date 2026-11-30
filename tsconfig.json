@@ -1,5 +1,5 @@
 {
-  "extends": "@buildproveship/config/tsconfig.json",
+  "extends": "@pamirascent/code-governance/tsconfig.json",
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",

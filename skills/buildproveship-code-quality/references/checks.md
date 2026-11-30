@@ -1,70 +1,86 @@
 # What CI checks, and how to adopt it
 
-`releaseready-guardrails` and the shared ESLint config ship in `@buildproveship/config` (one source for every repo).
-Every repo runs them in `pr.yml`. Merge only when `pr.yml` is green. config and universal-appium-framework enforce
-this with GitHub branch protection (required check `checks`, up to date with `main`, no force pushes, admins
-included). The other eight repos are private on GitHub's free plan, which has no branch protection, so there a local
-Claude Code hook on the owner's machine blocks `gh pr merge` until every check on the PR is green.
+`buildproveship-guardrails` and the shared ESLint config ship in `@pamirascent/code-governance` (one source for every repo).
+Every repo runs them in `pr.yml`. Merge only when `pr.yml` is green. GitHub enforces this: the buildproveship org is
+on GitHub Team, and org rulesets on buildproveship, frontend-ui, test-management and test-data-management require the
+`ci` check (`ci / ci` where it comes from the reusable workflow) on a branch up to date with `main`, with no bypass and
+no force pushes. config and universal-appium-framework do the same with branch protection (required check `ci`, admins
+included). Where a ruleset applies, auto-merge is on: it merges once `ci` passes. Agents may merge their own PR once `ci` is
+green (owner decision, 25 Nov 2026).
 
 ## Commands
 
 ```sh
-npx releaseready-guardrails            # every check (what pr.yml runs): static rules, knip, jscpd
-npx releaseready-guardrails --static   # the fast file rules only
-npx releaseready-guardrails sync       # write this skill and its .claude stub into the repo
-npx releaseready-guardrails baseline   # print allow entries for today's findings (reasons left empty)
+npx buildproveship-guardrails            # every check (what pr.yml runs): static rules, knip, jscpd
+npx buildproveship-guardrails --static   # the fast file rules only
+npx buildproveship-guardrails sync       # write this skill, buildproveship-rules and their .claude stubs into the repo
+npx buildproveship-guardrails baseline   # print allow entries for today's findings (reasons left empty)
 ```
 
-Each repo wraps the first in `npm run check:guardrails` and runs it from its check command. observability (Python)
-runs it with `npx --yes --package @buildproveship/config@^2 releaseready-guardrails` next to ruff, `mypy --strict`,
-vulture and pip-audit.
+Each repo wraps the first in `npm run check:guardrails` and runs it from its check command. For Python repos,
+install the current published `@pamirascent/code-governance` as a dev dependency using
+[the package README's registry setup](https://github.com/pamirascent/code-governance#install), commit the resulting
+caret range and lockfile, and run `npx buildproveship-guardrails` next to ruff, `mypy --strict`, vulture and pip-audit.
 
 ## Rules
 
-| Rule                              | Fails on                                                                                                                                                                                                                 | Findings                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
-| `dependency-source`               | git/GitHub/SHA/tarball/URL/`file:`/`link:` specs in any package.json or lockfile; `@buildproveship/*` not `^x.y.z`                                                                                                       | RR-15, TDM-12, UPF-16, FUI-04 |
-| `unpublished-internal-dependency` | `@buildproveship/*` from git, a tarball, or a local or `dist/` folder through an `npm:` alias or `overrides`; a lockfile link outside the repo or a release-tarball `resolved`                                           | Nov 2026 review               |
-| `tsconfig-private-path`           | tsconfig/jsconfig `paths` targets in `dist/` or `node_modules`                                                                                                                                                           | RR-14, RPT-08, UPF-14         |
-| `tsconfig-not-strict`             | `strict`, `noImplicitAny`, `strictNullChecks` … set to `false`                                                                                                                                                           | standard 2                    |
-| `build-in-node-modules`           | scripts with `--prefix node_modules/…`, `cd node_modules`, `tsc -p node_modules/…`                                                                                                                                       | TDM-11, RPT-15                |
-| `copied-schema-primitive`         | the reference regex anywhere; UUID and 64-hex digest regexes in repos that depend on test-management                                                                                                                     | TM-07, TM-16, TDM-07          |
-| `copied-canonical-digest`         | a local `canonical()`, `canonicalJson`, `stableStringify` …                                                                                                                                                              | TM-06, TDM-21                 |
-| `copied-jwt-verifier`             | `jwtVerify`, `createRemoteJWKSet`, `jsonwebtoken`, `jwks-rsa`, PyJWT                                                                                                                                                     | TM-18, TDM-06                 |
-| `hand-written-archive-parser`     | `inflateRaw`/`inflateRawSync` or a ZIP local-file-header signature in source (use `fflate` or `yauzl`)                                                                                                                   | RR-08                         |
-| `copied-wcag-contrast`            | the sRGB luminance coefficients or linearisation constants                                                                                                                                                               | RPT-11                        |
-| `runtime-assert`                  | a Python `assert` statement outside test files (removed by `python -O`; use `if not …: raise`)                                                                                                                           | SonarCloud, 20 Nov 2026       |
-| `hardcoded-tmp`                   | a literal `"/tmp"` string in non-test source (publicly writable; use `mkdtemp`); allowlistable with a reason, e.g. a path inside a container                                                                             | SonarCloud, 20 Nov 2026       |
-| `legacy-marker`                   | `@deprecated`, `legacy`, backwards-compat, compat layer/shim/alias, `shim`, `TODO remove`                                                                                                                                | RR-03, RR-04, TM-11, UPF-01   |
-| `skipped-test`                    | `.skip(`, `.todo(`, `xit(`, `{ skip: true }` in test files                                                                                                                                                               | standard 2                    |
-| `eslint-rule-off-without-reason`  | a rule set to `off`/`warn`/`0` in eslint.config without a comment on it or above its group                                                                                                                               | UPF-03, UA2-06                |
-| `tracked-ds-store`                | a `.DS_Store` in the git index (`git ls-files`), at any depth; untracked or ignored ones pass                                                                                                                            | standard 7                    |
-| `tracked-build-output`            | a tracked `dist/` or `build/` folder at any depth (one finding per folder, from `git ls-files`)                                                                                                                          | Nov 2026 review               |
-| `oversized-source-file`           | a non-generated source file (JS/TS/Python) over the line limit (default 1,000; `fileLength.maxLines`); `generated/`, `generated.*`, `*.generated.*`, `*.gen.*`, `*.min.js` and `fileLength.generated` globs do not count | Nov 2026 review               |
-| `readme-dated-history`            | README headings with a date or a ticket key; "Status as of <date>" lines                                                                                                                                                 | TDM-20, RPT-17, OBS-17        |
-| `skill-drift`                     | this skill differs from the published copy; AGENTS.md/CLAUDE.md missing or not pointing here                                                                                                                             | UA2-21                        |
-| `unused-allow`                    | an allowlist entry that matches nothing, or whose `max` is higher than today's count                                                                                                                                     | —                             |
-| knip                              | unused files, exports, dependencies; unlisted dependencies and binaries                                                                                                                                                  | TDM-17, RPT-19, UA2-04/05     |
-| jscpd                             | duplicated JS/TS/Python above the repo's threshold (default 3%)                                                                                                                                                          | RR-17, TM-23, UPF-15          |
+| Rule                              | Fails on                                                                                                                                                                                                                   | Findings                      |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `dependency-source`               | git/GitHub/SHA/tarball/URL/`file:`/`link:` specs in any package.json or lockfile; `@buildproveship/*` not `^x.y.z`                                                                                                         | RR-15, TDM-12, UPF-16, FUI-04 |
+| `unpublished-internal-dependency` | `@buildproveship/*` from git, a tarball, or a local or `dist/` folder through an `npm:` alias or `overrides`; a lockfile link outside the repo or a release-tarball `resolved`                                             | Nov 2026 review               |
+| `tsconfig-private-path`           | tsconfig/jsconfig `paths` targets in `dist/` or `node_modules`                                                                                                                                                             | RR-14, RPT-08, UPF-14         |
+| `tsconfig-not-strict`             | `strict`, `noImplicitAny`, `strictNullChecks` … set to `false`                                                                                                                                                             | standard 2                    |
+| `tsconfig-copies-base`            | a tsconfig whose `extends` chain does not reach `@pamirascent/code-governance/tsconfig.json`, or that restates three or more options the shared base sets                                                                  | RRDPLAT-169                   |
+| `eslint-many-projects`            | an `eslint.config.*` that lists two or more tsconfigs in `project` (one TypeScript program each, all live in one process)                                                                                                  | RRDPLAT-144, RRDPLAT-169      |
+| `check-runs-twice`                | a pull-request workflow that re-runs lint, type check or `npm run check` beside the shared `reusable-ci.yml`; a script that lists the same `npm run` step twice                                                            | RRDPLAT-145, RRDPLAT-173      |
+| `build-in-node-modules`           | scripts with `--prefix node_modules/…`, `cd node_modules`, `tsc -p node_modules/…`                                                                                                                                         | TDM-11, RPT-15                |
+| `copied-schema-primitive`         | the reference regex anywhere; UUID and 64-hex digest regexes in repos that depend on test-management                                                                                                                       | TM-07, TM-16, TDM-07          |
+| `copied-canonical-digest`         | a local `canonical()`, `canonicalJson`, `stableStringify` …                                                                                                                                                                | TM-06, TDM-21                 |
+| `copied-jwt-verifier`             | `jwtVerify`, `createRemoteJWKSet`, `jsonwebtoken`, `jwks-rsa`, PyJWT                                                                                                                                                       | TM-18, TDM-06                 |
+| `hand-written-archive-parser`     | `inflateRaw`/`inflateRawSync` or a ZIP local-file-header signature in source (use `fflate` or `yauzl`)                                                                                                                     | RR-08                         |
+| `hand-written-xml-parser`         | a regex with a negated `>` class or lazy wildcard between tag-shaped text, in a literal or `RegExp` string (use `fast-xml-parser` or `sax`)                                                                                | Nov 2026 review               |
+| `legacy-path-name`                | a tracked file or folder named `v1`, `legacy` or `compat`; generated sources and `contractPaths` entries are exempt                                                                                                        | Nov 2026 review               |
+| `copied-wcag-contrast`            | the sRGB luminance coefficients or linearisation constants                                                                                                                                                                 | RPT-11                        |
+| `runtime-assert`                  | a Python `assert` statement outside test files (removed by `python -O`; use `if not …: raise`)                                                                                                                             | SonarCloud, 20 Nov 2026       |
+| `hardcoded-tmp`                   | a literal `"/tmp"` string in non-test source (publicly writable; use `mkdtemp`); allowlistable with a reason, e.g. a path inside a container                                                                               | SonarCloud, 20 Nov 2026       |
+| `legacy-marker`                   | `@deprecated`, `legacy`, backwards-compat, compat layer/shim/alias, `shim`, `TODO remove`                                                                                                                                  | RR-03, RR-04, TM-11, UPF-01   |
+| `skipped-test`                    | `.skip(`, `.todo(`, `xit(`, `{ skip: true }` in test files                                                                                                                                                                 | standard 2                    |
+| `eslint-rule-off-without-reason`  | a rule set to `off`/`warn`/`0` in eslint.config without a comment on it or above its group                                                                                                                                 | UPF-03, UA2-06                |
+| `tracked-ds-store`                | a `.DS_Store` in the git index (`git ls-files`), at any depth; untracked or ignored ones pass                                                                                                                              | standard 7                    |
+| `tracked-build-output`            | a tracked `dist/` or `build/` folder at any depth (one finding per folder, from `git ls-files`)                                                                                                                            | Nov 2026 review               |
+| `oversized-source-file`           | a non-generated source file (JS/TS/Python) over the line limit (default 1,000; `fileLength.maxLines`); `generated/`, `generated.*`, `*.generated.*`, `*.gen.*`, `*.min.js` and `fileLength.generated` globs do not count   | Nov 2026 review               |
+| `readme-dated-history`            | README headings with a date or a ticket key; "Status as of <date>" lines                                                                                                                                                   | TDM-20, RPT-17, OBS-17        |
+| `skill-drift`                     | this skill or `buildproveship-rules` differs from the published copy; AGENTS.md/CLAUDE.md missing or not pointing to both                                                                                                  | UA2-21                        |
+| `check-mode-untested`             | a JS/TS script that takes `--check` and writes files, when no test file names it and passes `--check`                                                                                                                      | RRDPLAT-165, P1               |
+| `unrun-test-file`                 | a `*.test.*`/`*.spec.*` file no package script path or glob (compiled `dist/` globs count for their sources), Vitest `include`, Jest `testMatch`, Playwright `testDir`, `node --test` default or test-runner script covers | RRDPLAT-165, P11              |
+| `build-prerequisite`              | a script running a test runner, preview or static server over `dist/`/`build/` (or a Playwright `webServer` that serves it) that neither builds nor has a `pre` script that builds                                         | RRDPLAT-165, P12              |
+| `duplicated-long-literal`         | a string literal over 80 characters already written elsewhere in the repo's JS/TS (generated files, fixtures and `.d.ts` aside)                                                                                            | RRDPLAT-165, P13              |
+| `broken-markdown-link`            | a relative Markdown link (outside code, `CHANGELOG.md`, `docs/history/`, templates and generated docs) to a path that is not in the repo                                                                                   | RRDPLAT-165, P18              |
+| `doc-version-mismatch`            | a version in Markdown for the repo's own package or a dependency with a different major (or minor below 1.0) than package.json                                                                                             | RRDPLAT-165, P17              |
+| `unused-allow`                    | an allowlist entry that matches nothing, or whose `max` is higher than today's count                                                                                                                                       | —                             |
+| knip                              | unused files, exports, dependencies; unlisted dependencies and binaries                                                                                                                                                    | TDM-17, RPT-19, UA2-04/05     |
+| jscpd                             | duplicated JS/TS/Python above 1% (no repo may allow more)                                                                                                                                                                  | RR-17, TM-23, UPF-15          |
 
-Shared ESLint (`@buildproveship/config/eslint`), on every JS and TS file:
+Shared ESLint (`@pamirascent/code-governance/eslint`), on every JS and TS file:
 
-| Rule                                                     | Fails on                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------- |
-| `@eslint-community/eslint-comments/require-description`  | an `eslint-disable*` comment without `-- reason`                      |
-| `@eslint-community/eslint-comments/no-unlimited-disable` | `/* eslint-disable */` that names no rule                             |
-| `@typescript-eslint/ban-ts-comment`                      | `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error` without a description |
-| `no-only-tests/no-only-tests`                            | `describe.only`, `it.only`, `test.only` …                             |
-| `reportUnusedDisableDirectives`                          | a disable comment that no longer suppresses anything                  |
+| Rule                                                     | Fails on                                                                |
+| -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `@eslint-community/eslint-comments/require-description`  | an `eslint-disable*` comment without `-- reason`                        |
+| `@eslint-community/eslint-comments/no-unlimited-disable` | `/* eslint-disable */` that names no rule                               |
+| `@typescript-eslint/ban-ts-comment`                      | `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error` without a description   |
+| `no-only-tests/no-only-tests`                            | `describe.only`, `it.only`, `test.only` …                               |
+| `reportUnusedDisableDirectives`                          | a disable comment that no longer suppresses anything                    |
+| `no-restricted-syntax` (own keys)                        | `key in object` with a non-literal key (use `Object.hasOwn` or a `Map`) |
+| `no-restricted-syntax` (React caller props)              | a fixed `className`, `style` or `aria-*` id after a JSX spread          |
 
-## The allowlist: `releaseready-guardrails.json`
+## The allowlist: `buildproveship-guardrails.json`
 
 A finding that is correct here (the owning repo defines the primitive; the consumer of compatibility code is named)
-goes in the repo's `releaseready-guardrails.json`, never in an inline comment:
+goes in the repo's `buildproveship-guardrails.json`, never in an inline comment:
 
 ```json
 {
-  "$schema": "./node_modules/@buildproveship/config/guardrails/config.schema.json",
+  "$schema": "./node_modules/@pamirascent/code-governance/guardrails/config.schema.json",
   "allow": [
     {
       "rule": "copied-schema-primitive",
@@ -72,11 +88,7 @@ goes in the repo's `releaseready-guardrails.json`, never in an inline comment:
       "max": 1,
       "reason": "test-management owns the reference primitive; this is the one definition the schema/v1 export serves"
     }
-  ],
-  "jscpd": {
-    "threshold": 4.5,
-    "reason": "measured 4.4% on 19 Nov 2026 (RR-16 OpenAPI fragments); lower it as they are removed"
-  }
+  ]
 }
 ```
 
@@ -85,7 +97,11 @@ goes in the repo's `releaseready-guardrails.json`, never in an inline comment:
 - `max` makes the entry a ratchet: more findings than `max` fail, fewer ask you to lower it.
 - `match` narrows an entry to lines containing that text.
 - An entry that matches nothing fails (`unused-allow`), so the list only shrinks.
-- A jscpd threshold above 3% or `knip.enabled: false` needs a `reason`.
+- jscpd fails above 1% duplication, and no repo can set a higher `jscpd.threshold` (owner decision, 25 Nov 2026,
+  RRDSCRUM-662). There is no jscpd ignore list: fix duplication by extracting the shared code. Generated sources (the
+  built-in `generated/`, `generated.*`, `*.generated.*`, `*.gen.*`, `*.min.js` globs and `fileLength.generated`) are not
+  counted.
+- `knip.enabled: false` needs a `reason`.
 - `fileLength.maxLines` above 1000 needs a `reason`; each `fileLength.generated` entry is `{ "path": "<glob>", "reason": "<what writes the file>" }`.
   A lower limit needs no reason.
 
@@ -101,7 +117,7 @@ Every repo's `AGENTS.md` and `CLAUDE.md` carry this block (with the repo's check
 
 Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done: no legacy
 or compatibility code without a named consumer; search npm, the SDK, the framework or the CLI before writing a
-helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@buildproveship/config`,
+helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
 `@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
 The check command is `<command>`; it runs `npm run check:guardrails`, which `pr.yml` enforces on every PR.

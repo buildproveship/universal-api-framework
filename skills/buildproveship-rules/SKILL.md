@@ -15,17 +15,20 @@ made by `npx buildproveship-guardrails sync`, and the `skill-drift` rule fails w
 2. For any screen, flow, component, state or copy: [design rules](references/design.md).
 3. For work on one product: that product's file below. Load only the products you touch.
 
-| Product                          | File                                                                         | Jira             | Main repos                                                |
-| -------------------------------- | ---------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------- |
-| Platform, sign-in and onboarding | [platform-and-onboarding.md](references/products/platform-and-onboarding.md) | RRDSCRUM         | buildproveship, frontend-ui, buildproveship-product-tests |
-| Design Studio                    | [design-studio.md](references/products/design-studio.md)                     | RRDSCRUM         | buildproveship, frontend-ui                               |
-| Test Management                  | [test-management.md](references/products/test-management.md)                 | RRDTM            | test-management, buildproveship                           |
-| Test Data Management             | [test-data-management.md](references/products/test-data-management.md)       | RRDTDM           | test-data-management, buildproveship                      |
-| Runs and evidence                | [runs-and-evidence.md](references/products/runs-and-evidence.md)             | RRDSCRUM         | buildproveship, universal-\*-framework                    |
-| Visual Testing                   | [visual-testing.md](references/products/visual-testing.md)                   | RRDSCRUM, RRDWEB | buildproveship                                            |
-| Insights and reporting           | [insights.md](references/products/insights.md)                               | RRDINS           | buildproveship, insights                                  |
-| Jira app                         | [jira-app.md](references/products/jira-app.md)                               | RRDTM            | test-management                                           |
-| Community and expert help        | [community.md](references/products/community.md)                             | RRDSCRUM         | buildproveship, frontend-ui                               |
+| Product                          | File                                                                         | Jira             | Jira label                           | Main repos                                                |
+| -------------------------------- | ---------------------------------------------------------------------------- | ---------------- | ------------------------------------ | --------------------------------------------------------- |
+| Platform, sign-in and onboarding | [platform-and-onboarding.md](references/products/platform-and-onboarding.md) | RRDSCRUM         | `product-portal`, `product-platform` | buildproveship, frontend-ui, buildproveship-product-tests |
+| Design Studio                    | [design-studio.md](references/products/design-studio.md)                     | RRDSCRUM         | `product-design-studio`              | buildproveship, frontend-ui                               |
+| Test Management                  | [test-management.md](references/products/test-management.md)                 | RRDTM            | `product-test-management`            | test-management, buildproveship                           |
+| Test Data Management             | [test-data-management.md](references/products/test-data-management.md)       | RRDTDM           | `product-test-data`                  | test-data-management, buildproveship                      |
+| Runs and evidence                | [runs-and-evidence.md](references/products/runs-and-evidence.md)             | RRDSCRUM         | `product-runs-evidence`              | buildproveship, universal-\*-framework                    |
+| Visual Testing                   | [visual-testing.md](references/products/visual-testing.md)                   | RRDSCRUM, RRDWEB | `product-visual-testing`             | buildproveship                                            |
+| Insights and reporting           | [insights.md](references/products/insights.md)                               | RRDINS           | `product-insights`                   | buildproveship, insights                                  |
+| Jira app                         | [jira-app.md](references/products/jira-app.md)                               | RRDTM            | `product-jira-app`                   | test-management                                           |
+| Community and expert help        | [community.md](references/products/community.md)                             | RRDSCRUM         | `product-community`                  | buildproveship, frontend-ui                               |
+
+Every Jira ticket carries one product label (owner rules, Jira tickets); products without a file here (custom apps,
+customer code quality) still have a label.
 
 Where a rule here and an older document disagree, the newer owner decision wins. Design Studio stays the source of
 truth for the designs themselves; these files hold the rules the designs follow.

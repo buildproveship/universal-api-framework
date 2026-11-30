@@ -39,6 +39,31 @@ async function rejected(
   return result;
 }
 
+function runResourceProbe(mode: string) {
+  const child = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(
+        new URL("./fixtures/intake-resource-probe.js", import.meta.url),
+      ),
+      mode,
+    ],
+    {
+      encoding: "utf8",
+      timeout: 20_000,
+      killSignal: "SIGKILL",
+      maxBuffer: 16_384,
+    },
+  );
+  assert.equal(child.error, undefined);
+  assert.equal(
+    child.status,
+    0,
+    `mode=${mode} status=${String(child.status)} signal=${String(child.signal)}`,
+  );
+  return child;
+}
+
 describe("Inactive synthetic contract intake preflight", () => {
   it("Given inherited or non-enumerable limits, then the validated limits survive transfer", async () => {
     const cases = [
@@ -74,27 +99,7 @@ describe("Inactive synthetic contract intake preflight", () => {
       "bad-stack",
       "below-stack-floor",
     ]) {
-      const child = spawnSync(
-        process.execPath,
-        [
-          fileURLToPath(
-            new URL("./fixtures/intake-resource-probe.js", import.meta.url),
-          ),
-          mode,
-        ],
-        {
-          encoding: "utf8",
-          timeout: 20_000,
-          killSignal: "SIGKILL",
-          maxBuffer: 16_384,
-        },
-      );
-      assert.equal(child.error, undefined);
-      assert.equal(
-        child.status,
-        0,
-        `mode=${mode} status=${String(child.status)} signal=${String(child.signal)}`,
-      );
+      const child = runResourceProbe(mode);
       assert.deepEqual(JSON.parse(child.stdout), {
         status: "rejected",
         code: "policy-required",
@@ -104,27 +109,7 @@ describe("Inactive synthetic contract intake preflight", () => {
 
   it("Given resource floors and parser heap exhaustion, then the isolated caller survives and can recover", () => {
     for (const mode of ["minimum", "heap-pressure"]) {
-      const child = spawnSync(
-        process.execPath,
-        [
-          fileURLToPath(
-            new URL("./fixtures/intake-resource-probe.js", import.meta.url),
-          ),
-          mode,
-        ],
-        {
-          encoding: "utf8",
-          timeout: 20_000,
-          killSignal: "SIGKILL",
-          maxBuffer: 16_384,
-        },
-      );
-      assert.equal(child.error, undefined);
-      assert.equal(
-        child.status,
-        0,
-        `mode=${mode} status=${String(child.status)} signal=${String(child.signal)}`,
-      );
+      const child = runResourceProbe(mode);
       const output = JSON.parse(child.stdout) as {
         status?: string;
         result?: unknown;

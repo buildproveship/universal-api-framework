@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/@pamirascent/code-governance/guardrails/config.schema.json",
+  "allow": [
+    {
+      "rule": "oversized-source-file",
+      "path": "performance/platform-runtime.ts",
+      "max": 1,
+      "reason": "hand-written performance platform runtime (Docker image and context checks, owned-resource cleanup, startup settlement and startPlatformRuntime) kept as one module today; currently 1030 lines, a split candidate (by checks / cleanup / startup) tracked for follow-up under RRDSCRUM-501"
+    },
+    {
+      "rule": "eslint-many-projects",
+      "path": "eslint.config.js",
+      "max": 1,
+      "reason": "three genuinely different TypeScript programs (src+tests built to dist/, the type-stripped performance harness with allowImportingTsExtensions/erasableSyntaxOnly, and the k6 scripts with the k6 types and Bundler resolution) cannot share one tsconfig, and the project service only discovers tsconfig.json; follow-up is per-folder tsconfig.json files so the project service can replace the list"
+    }
+  ]
+}

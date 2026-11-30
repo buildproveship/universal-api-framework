@@ -4,5 +4,5 @@ description: The owner's standing design rules and per-product rules for BuildPr
 ---
 
 This is a loader stub. The skill lives at `skills/buildproveship-rules/SKILL.md` (from the repo root), copied from
-`@buildproveship/config`. Read that file and its `references/` and follow them. Never edit the copy here or there:
+`@pamirascent/code-governance`. Read that file and its `references/` and follow them. Never edit the copy here or there:
 change it in the config repo and run `npx buildproveship-guardrails sync`.
