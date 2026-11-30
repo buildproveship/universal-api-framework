@@ -27,7 +27,7 @@ the k6 scripts), `lint` (ESLint with type-checked typescript-eslint rules),
 
 Dependency installation needs access to the npm registry. After installation,
 type checking and smoke execution need no remote service, credentials, environment
-variables, account, Docker, or cloud infrastructure. Pull requests run the shared `ci` checks and, when the runner image files change, the path-filtered runner image build (below). The performance suites and the code-quality scan start manually or on a schedule.
+variables, account, Docker, or cloud infrastructure. Pull requests run the shared `ci` checks and, when the runner image files change, the path-filtered runner image build (below). The performance suites and the code-quality scan start manually only.
 
 `npm test` compiles the TypeScript and runs Node's built-in BDD test runner with
 readable Given/When/Then scenario names. `npm run build` only compiles. Generated
