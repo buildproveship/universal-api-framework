@@ -23,7 +23,7 @@ npm run check
 `npm run check` is the one command that must pass before a change merges. It runs
 `typecheck` (strict TypeScript over `src`, the tests, the performance harness and
 the k6 scripts), `lint` (ESLint with type-checked typescript-eslint rules),
-`format:check` (Prettier), `npm test` and `npm run test:performance`.
+`format:check` (Prettier) and `npm test`. `npm run test:full` adds `npm run test:performance` (k6), run on the Mac during testing.
 
 Dependency installation needs access to the npm registry. After installation,
 type checking and smoke execution need no remote service, credentials, environment
@@ -61,9 +61,7 @@ Output: `$RR_OUT_DIR/$RR_RUN_ID/` holds `junit.xml`, `spec.txt` and `summary.jso
 Exit codes: `0` passed, `1` failures (or no test ran), `2` config error (including a refused target).
 
 The image runs as the non-root `node` user, is compatible with a read-only root filesystem (it writes only to `/tmp` and
-`RR_OUT_DIR`) and pins `node:24-bookworm-slim` by digest. `.github/workflows/docker.yml` builds `linux/amd64` on pull
-requests (Trivy scan, smoke run) and `linux/arm64` on `main`; it pushes to ECR only when the repository variable
-`AWS_ECR_PUSH_ROLE_ARN` is set.
+`RR_OUT_DIR`) and pins `node:24-bookworm-slim` by digest. The image is built and scanned locally on the Mac during testing.
 
 ## What the smoke tests prove
 

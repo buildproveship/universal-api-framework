@@ -1,17 +1,14 @@
 # What CI checks, and how to adopt it
 
 `buildproveship-guardrails` and the shared ESLint config ship in `@pamirascent/code-governance` (one source for every repo).
-Every repo runs them in `pr.yml`. Merge only when `pr.yml` is green. GitHub enforces this: the buildproveship org is
-on GitHub Team, and org rulesets on buildproveship, frontend-ui, test-management and test-data-management require the
-`ci` check (`ci / ci` where it comes from the reusable workflow) on a branch up to date with `main`, with no bypass and
-no force pushes. config and universal-appium-framework do the same with branch protection (required check `ci`, admins
-included). Where a ruleset applies, auto-merge is on: it merges once `ci` passes. Agents may merge their own PR once `ci` is
-green (owner decision, 25 Nov 2026).
+Every repo runs them in the pre-push hook (`npm run check`), which is the gate: there is no pull-request CI check
+(owner CI decision, 1 Dec 2026, RRDPLAT-187). Merge once the pre-push check has passed. Agents may merge their own PR then.
+GitHub still blocks pushes to `main` and force pushes.
 
 ## Commands
 
 ```sh
-npx buildproveship-guardrails            # every check (what pr.yml runs): static rules, knip, jscpd
+npx buildproveship-guardrails            # every check (what `npm run check` runs): static rules, knip, jscpd
 npx buildproveship-guardrails --static   # the fast file rules only
 npx buildproveship-guardrails sync       # write this skill, buildproveship-rules and their .claude stubs into the repo
 npx buildproveship-guardrails baseline   # print allow entries for today's findings (reasons left empty)
@@ -33,6 +30,11 @@ caret range and lockfile, and run `npx buildproveship-guardrails` next to ruff, 
 | `tsconfig-copies-base`            | a tsconfig whose `extends` chain does not reach `@pamirascent/code-governance/tsconfig.json`, or that restates three or more options the shared base sets                                                                  | RRDPLAT-169                   |
 | `eslint-many-projects`            | an `eslint.config.*` that lists two or more tsconfigs in `project` (one TypeScript program each, all live in one process)                                                                                                  | RRDPLAT-144, RRDPLAT-169      |
 | `check-runs-twice`                | a pull-request workflow that re-runs lint, type check or `npm run check` beside the shared `reusable-ci.yml`; a script that lists the same `npm run` step twice                                                            | RRDPLAT-145, RRDPLAT-173      |
+| `test-concurrency`                | a `node --test` script without `--test-concurrency` (default is one file at a time on a 2-vCPU runner)                                                                                                                     | 30 Nov 2026                   |
+| `cache-not-restored`              | a `--cache-location` that the shared `reusable-ci.yml` does not restore (it restores `.cache/eslint`, `.cache/tsc`, `.cache/prettier` and the caller's `cache-paths`)                                                      | 30 Nov 2026                   |
+| `bare-get-by-label`               | `getByLabel("Password")`, `"Email"` or `"Name"` without `{ exact: true }`                                                                                                                                                  | 30 Nov 2026                   |
+| `diff-without-merge-base`         | `git diff origin/main HEAD` or `main..HEAD` (two tips): use `main...HEAD`, the merge base                                                                                                                                  | RRDPLAT-180                   |
+| `thin-workflows`                  | a workflow job with its own `steps:` (or a `uses:` outside `pamirascent/code-governance/.github/workflows/`): call a governance reusable workflow and keep a thin caller; warning in 14.2.0                                | RRDPLAT-187                   |
 | `build-in-node-modules`           | scripts with `--prefix node_modules/…`, `cd node_modules`, `tsc -p node_modules/…`                                                                                                                                         | TDM-11, RPT-15                |
 | `copied-schema-primitive`         | the reference regex anywhere; UUID and 64-hex digest regexes in repos that depend on test-management                                                                                                                       | TM-07, TM-16, TDM-07          |
 | `copied-canonical-digest`         | a local `canonical()`, `canonicalJson`, `stableStringify` …                                                                                                                                                                | TM-06, TDM-21                 |
@@ -120,5 +122,5 @@ or compatibility code without a named consumer; search npm, the SDK, the framewo
 helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
 `@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
-The check command is `<command>`; it runs `npm run check:guardrails`, which `pr.yml` enforces on every PR.
+The check command is `<command>`; it runs `npm run check:guardrails`, which the pre-push check enforces.
 ```

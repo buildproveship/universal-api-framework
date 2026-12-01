@@ -9,7 +9,24 @@ The 18 Nov 2026 review of nine repos found 191 defects ([findings record](https:
 Most came from four habits: **keeping old code "just in case", writing a helper instead of using a library, copying
 code from another repo instead of importing it, and turning a check off to go green.** Each rule below names the
 findings it prevents. `buildproveship-guardrails` (from `@pamirascent/code-governance`) enforces the mechanical part in every
-repo's `pr.yml`; the rest is on you.
+repo's pre-push hook and `npm run check`; the rest is on you.
+
+## Guiding principles (owner, 1 Dec 2026, RRDSCRUM-929)
+
+These five principles come before every rule below; the rules are how they are applied and checked. This skill is
+their one source: repos point here and never restate them.
+
+1. **One source of truth.** Every fact, rule, name, route, token and piece of copy is written once and read
+   everywhere else.
+2. **Maximum reuse.** Look in the shared packages first, then the framework, then a maintained library, before
+   writing code. The second use of a piece of code moves it into a shared package.
+3. **No custom code where official guidance exists.** Follow the framework's recommended pattern instead of writing
+   your own.
+4. **No anti-patterns.** No copy-paste, no reaching into another package's internals, no switched-off lint rules, no
+   compatibility shims.
+5. **Rename as you go.** In every file a change touches, rename the old product name (formerly ReleaseReady, short RR) to BuildProveShip/BPS. Jira keys
+   (`RRDSCRUM-…`) stay; `RR_` settings change only together with their cloud or CI change; a saved name (stored
+   data, a storage key, a cookie) moves with a one-time migration of its value.
 
 ## The rules
 
@@ -58,11 +75,17 @@ repo's `pr.yml`; the rest is on you.
    modes (0600 for secrets), no test-only knobs in production modules, no `assert` for runtime checks in Python,
    no secrets in code or logs, dependencies current and audited. _(TDM-01, UPF-11, UPF-21, RPT-09, OBS-02, OBS-03,
    OBS-09, RR-20, TM-24, FUI-08, UPF-19, UPF-22, UAF-15, UAF-18, UA2-16, UA2-17, OBS-16)_
-7. **Keep it maintainable and checked on every PR.** One check command runs everything light; `pr.yml` runs it on
-   every pull request. **Merge only when `pr.yml` is green** (squash). GitHub enforces it: org rulesets on the
-   private repos and branch protection on config and universal-appium-framework require the `ci` check on a branch
-   that is up to date with `main`. Never bypass them. Agents may merge their own PR once `ci` is green (owner
-   decision, 25 Nov 2026). Build output is cleaned before tests run. Delete unused
+7. **Keep it maintainable and checked before every push.** One check command runs everything light (`npm run check`); the
+   pre-push hook is the gate, and there is no pull-request CI check (owner CI decision, 1 Dec 2026, RRDPLAT-187). **Merge
+   only once the pre-push check has passed** (squash). `main` must always build (owner rule,
+   30 Nov 2026): work on a branch named after its Jira ticket (`feature/RRDSCRUM-99-demo`; `bugfix/` and `hotfix/`
+   too), never push to `main`, and rebase on the latest `origin/main` before you push. Pre-push rejects other branch names. A change that adds a check or lint rule fixes every existing
+   violation in the same PR, and your local full run proves it. Never bypass a ruleset, even as an admin. Agents may
+   merge their own PR only after pre-push `npm run check` passed on the branch head they are merging; hold it with the
+   `do-not-merge` label until then, and use a merge commit (`needs-merge-commit`) for a history-preserving move (owner
+   decision, 1 Dec 2026). Never bypass a hook: no `--no-verify`, `git commit -n`, `HUSKY=0` or `core.hooksPath`
+   override (Claude Code refuses them through `.claude/settings.json`; every other agent follows the same rule).
+   Renovate runs monthly and never automerges: check its PR out on the Mac and run `npm run check` before merging. Build output is cleaned before tests run. Delete unused
    files, exports, dependencies and parameters (knip, vulture). Split files over ~1,000 lines. Every test file has
    the classification header its repo's AGENTS.md asks for. _(RR-01, RR-18, FUI-01, FUI-05, FUI-14, FUI-18, TM-02,
    TDM-02, TDM-03, TDM-17, TDM-18, TDM-24, RPT-02, RPT-03, RPT-06, RPT-19, RPT-20, UPF-04, UPF-05, UPF-12, UPF-20,
@@ -129,6 +152,22 @@ repo's `pr.yml`; the rest is on you.
     - Read generated values (React `useId`, hashes) through the API or the DOM attribute that holds them, never by
       matching their format.
     - Baselines only shrink: an `--update` command may lower a count, never raise it, and a test says so.
+12. **Pass lint and the guards the first time.** On 30 Nov 2026 the same failures cost a CI run each, again and
+    again (RRDPLAT-180). Write the code so they cannot happen, and let the hooks catch the rest before CI does:
+    - The shared pre-commit hook runs ESLint `--fix` and Prettier on the staged files, then
+      `buildproveship-guardrails --static` on them. Install it (`npm run prepare`, then `npm run check:hooks`) in
+      every clone and worktree, and never commit with `--no-verify` or `HUSKY=0`.
+    - Write a sentence, message or policy string once: a string over 80 characters goes in one exported constant
+      that the other files import (`duplicated-long-literal`). Before adding a long string, search for it.
+    - Delete what your change made unused, types and interfaces included, before you commit: knip fails on an unused
+      export, file or dependency. Run knip through `npm run check:guardrails` (it sets `KNIP_DISABLE_RAW_TRANSFER` so
+      knip fits a 4 GB runner), never raw `npx knip`, and never fix its memory with `--max-old-space-size`.
+    - Name the product and the brand through a variable everywhere a repo guards them, Terraform and comments
+      included (`var.product_slug`, never a literal product name), and keep old brand names out of new text.
+    - A changed-files or affected-tests list diffs from the merge base: `git diff origin/main...HEAD` (three dots).
+      Two dots, or `origin/main HEAD`, count main's newer commits as yours (`diff-without-merge-base`).
+    - Before you push, run the repo's check command once (named in its `AGENTS.md`). Fix every finding it prints in
+      one commit, then push once.
 
 ## Before you say "done"
 
@@ -140,6 +179,7 @@ repo's `pr.yml`; the rest is on you.
 - [ ] For every finding you fixed, you added a guard for its class (rule 9) and named it in the PR.
 - [ ] Every new check, assertion or check mode has a test showing it fails on a known bad input (rule 11).
 - [ ] Unused code, exports and deps you made unused are deleted.
+- [ ] The commit went through the shared pre-commit hook (lint, auto-fix, static guardrails), not around it (rule 12).
 - [ ] README and docs match the code; history went to CHANGELOG or `docs/history/`.
 - [ ] The repo's check command (named in its `AGENTS.md`) passes, including `npm run check:guardrails`
       (`buildproveship-guardrails`). Report what you ran, what passed and what you didn't run.
@@ -196,6 +236,18 @@ repo's `pr.yml`; the rest is on you.
 | add a test file without checking a runner picks it up                                                                     | add it to the script glob, Vitest `include` or Playwright `testDir`, and watch it run once                                                                                                                                                   | RRDPLAT-165, P11             |
 | assert "no CSP violations" or "no errors"                                                                                 | first prove the thing could be seen: the header is served, or a known bad case fails                                                                                                                                                         | RRDPLAT-165, P14             |
 | say "done" after only the tests you touched                                                                               | run the repo's full check command, incl. `check:guardrails`                                                                                                                                                                                  | TM-01, UPF-20                |
+| publish a package that another organisation's CI installs, or release without checking its visibility                     | make it public (the release run checks the package page returns 200); a private package gives every consumer a 403 at `npm ci`                                                                                                               | 30 Nov 2026                  |
+| name a package, repo or registry URL from memory or from an old doc                                                       | read it from the current `package.json` name and `git remote`; `@pamirascent/code-governance` is the shared config, and the old `releaseready` scope and the old config repo path are retired (`test/scope.test.js` fails on them)           | 30 Nov 2026                  |
+| create a second repo for rules or config that `code-governance` already owns                                              | add it to `code-governance`; one source of truth, and search the org's repos before creating one                                                                                                                                             | 30 Nov 2026                  |
+| bump `package.json` version without `release-plan.json` (or the reverse)                                                  | change both; `test/release-guards.test.js` fails when they differ (9.0.0 and 10.0.0 failed to release this way)                                                                                                                              | 30 Nov 2026                  |
+| call an `infra/` change done once it is merged                                                                            | run `terraform apply`, check the live setting (for example the ci-spot Lambda `INSTANCE_TYPES` against `variables.tf`) and record the result in the PR; the Lambda ran a stale list for 2 days                                               | 30 Nov 2026                  |
+| `getByLabel("Password")`, `getByLabel("Email")` or `getByLabel("Name")` without `{ exact: true }`                         | pass `{ exact: true }`; a bare label also matches "Confirm password" and similar fields (strict-mode failures)                                                                                                                               | 30 Nov 2026                  |
+| `node --test` without `--test-concurrency`, or `--cache-location .cache/X` that CI does not restore                       | set `--test-concurrency` (default is 1 on a 2-vCPU runner) and restore every cache path in the shared `reusable-ci.yml`; `test/release-guards.test.js` checks both here                                                                      | 30 Nov 2026                  |
+| set a stricter release's evidence candidate to a commit that only exists on the PR branch                                 | merge the rule change first, then point `candidateCommit` at that commit on `main` in a plan-only follow-up PR (the merge queue squashes the PR branch away); `test/release-guards.test.js` checks it                                        | 30 Nov 2026                  |
+| push again while the branch's CI run is still in progress                                                                 | run `verify:local` first, push once, and wait for the run; a second push cancels the run and restarts every job, doubling cost                                                                                                               | 30 Nov 2026                  |
+| raise `max_runners` or other runner limits past what the owner approved                                                   | `max_runners` is validated to 4 (approved 30 Nov 2026) and `infra-drift.yml` compares it with the live Lambda's `RUNNERS_MAXIMUM_COUNT`; a higher cap needs the owner                                                                        | 30 Nov 2026                  |
+| add a `schedule`, `push` or `pull_request` trigger to an E2E workflow, or a cron to any workflow                          | E2E runs only by hand (`workflow_dispatch`), during testing cycles and for E2E tickets; the shared `check-workflow-cost` fails any schedule that is not on its allowlist                                                                     | 30 Nov 2026                  |
+| let lint, tsc or Prettier caches freeze at the first run, or leave `timeout-minutes` fixed per repo                       | the shared CI is gone (14.0.0); keep the caches on the Mac and let `buildproveship-hooks lint` use `.cache/eslint`                                                                                                                           | 30 Nov 2026                  |
 | link, cite or build from a design copy, an old Library or memory                                                          | start from Design Studio (the hub is retired, 26 Nov 2026); Design Studio wins over code, repo records and Confluence. A repo's `check:guardrails` fails on the retired Library ID                                                           | RRDSCRUM-484                 |
 
 ## What CI enforces
@@ -207,7 +259,7 @@ verification; `@deprecated`/legacy/compatibility markers; skipped tests; ESLint 
 dated or ticket headings in READMEs; a tracked `.DS_Store`; tracked `dist/` or `build/` output; a non-generated source file over 1,000 lines;
 `@buildproveship/*` installed through an `npm:` alias, an override or a lockfile link or tarball from outside the registry; this skill drifting from the published copy; a `--check`
 script that writes with no test running it in check mode; a test file no runner picks up; a test or preview script
-over build output that never builds; a string literal over 80 characters written twice; a broken relative Markdown
+over build output that never builds; a string literal over 80 characters written twice; a `git diff` against main without the merge base; a broken relative Markdown
 link; a Markdown version that disagrees with package.json; knip findings; jscpd duplication over 1%. The shared ESLint config fails on disable comments without `-- reason`, `@ts-ignore`,
 `@ts-expect-error` without a description, focused (`.only`) tests, `key in object` with a non-literal key, and (React)
 a fixed `className`, `style` or `aria-*` id written after a spread. Details and the allowlist format:

@@ -15,3 +15,8 @@ Test cases (drafts, sources, review and approval), test libraries and the owner'
 - 2026-11-18: Only the owner approves tests; every test starts Not Reviewed.
 - 2026-11-24: Gherkin: no quotes in step text, every assertion is a Then, assertion steps name actual, expected and
   reasonForFailure, Page Object Model only, features follow the Feature and Journey tree.
+- 2026-11-30: Copy (RRDSCRUM-888): Overview subtitle "Track coverage, active test runs, and release readiness for
+  <workspace>."; a skipped tour shows "Tour skipped. Replay tour" inline; the runs metric's action is "Link a run →".
+- 2026-11-30: Each test case records the environments it runs in: all, or the ones the customer picks (dev only, uat
+  only, ...). The customer chooses; environment tags in the case (such as `@dev`, `@uat`) set it, and a case with no
+  such tags gets an AI suggestion that the customer confirms (RRDTM-155).

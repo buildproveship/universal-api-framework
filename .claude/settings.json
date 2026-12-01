@@ -3,5 +3,18 @@
     "allow": [
       "mcp__Atlassian_MCP__addOrEditJiraIssueComment"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/no-bypass.js\""
+          }
+        ]
+      }
+    ]
   }
 }
