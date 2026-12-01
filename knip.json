@@ -1,6 +1,10 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["performance/workload.js", "src/runner/main.ts"],
+  "entry": [
+    "performance/workload.js",
+    "src/runner/main.ts",
+    ".claude/hooks/*.js"
+  ],
   "ignoreDependencies": ["k6", "@openapitools/openapi-generator-cli", "axios"],
   "ignore": ["src/generated/**"]
 }

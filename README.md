@@ -23,7 +23,7 @@ npm run check
 `npm run check` is the one command that must pass before a change merges. It runs
 `typecheck` (strict TypeScript over `src`, the tests, the performance harness and
 the k6 scripts), `lint` (ESLint with type-checked typescript-eslint rules),
-`format:check` (Prettier), `npm test` and `npm run test:performance`.
+`format:check` (Prettier) and `npm test`. `npm run test:full` adds `npm run test:performance` (k6), run on the Mac during testing.
 
 Dependency installation needs access to the npm registry. After installation,
 type checking and smoke execution need no remote service, credentials, environment

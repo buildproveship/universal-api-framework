@@ -19,6 +19,15 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
 - 2026-11-29: Contrast in Dark and Light: text and every button label 4.5:1 against its own fill (a button never keeps
   its Dark fill in Light; white on a light accent fails), field borders and focus rings 3:1, metadata at least 12px
   (RRDSCRUM-783, 869).
+- 2026-11-30: Surfaces come in four tiers of the v8 names: `canvas` (page), `surface` (cards, side menu, top bar,
+  dialogs), `surface-sunken` (hover, segmented-control tracks, secondary inputs) and `mint` (current side-menu item,
+  selected card), outlined by 1px `rule` borders; the active card, focused input and current tab get a 2px `focus`
+  border. Light pairs the border with `shadow-sm`; Dark uses borders and no card shadow; never pure black
+  (RRDSCRUM-888).
+- 2026-11-30: Radii: `radius-sm` (6px) side-menu rows and badges, `radius-control` (8px) buttons and inputs,
+  `radius-md` (12px) cards and dialogs, `radius-pill` status pills. Type: Inter for UI, Schibsted Grotesk for
+  headings, IBM Plex Mono for IDs, environment badges and run hashes; small labels sentence case at 13px, never
+  uppercase or under 12px (RRDSCRUM-682, 888).
 - 2026-11-29: Icons everywhere a meaning needs one: every side-menu item, every callout (info, warning, error,
   success), every status (spinner Generating, dot Draft and In review, warning Changes requested and Requirement
   changed, check Approved, arrows Superseded, cross Failed). A blank or filled square is a defect (RRDSCRUM-856).
@@ -47,6 +56,30 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
 - 2026-11-29: Work pages use the available width; only reading text caps its line length. Sizes are rem/em and grow
   with browser zoom to 200%. A design preview keeps its designed width, scaled and centred (RRDSCRUM-820, 821, 825).
 
+## Shell and components
+
+- 2026-11-30: The top bar is 56px (`layout-top-bar`), sticky, `surface` with a `rule` bottom border. Left: brand mark
+  and wordmark, a slash, the workspace switcher pill; the product switcher only on product routes, never on Workspace
+  or Settings. Right: the environment pill ("Dev · Mock data") and a 32px avatar that opens the Account menu
+  (RRDSCRUM-888).
+- 2026-11-30: The side menu is 240px (`layout-side-menu`) on `surface` with a `rule` right border; rows are 36px
+  (`layout-nav-row`) with a 16px icon. Default `ink-muted`; hover `ink` on `surface-sunken`; current `teal` text and
+  icon on `mint` at weight 500 (RRDSCRUM-888).
+- 2026-11-30: Appearance offers three theme cards in a row (Light, Dark, System split diagonally), each a mini
+  wireframe of the real tokens, a title and a selection circle that fills with a check when chosen; the chosen card
+  has a 2px `focus` border on `mint` (RRDSCRUM-888).
+- 2026-11-30: Metric cards in a row show a label, the value and one action ("Link a run →"); a passive status
+  becomes an entry point. An empty state is one dashed-`rule` panel: a 40px icon badge, a heading, one short
+  description of at most 420px and one primary action (RRDSCRUM-782, 888).
+
+## Words
+
+- 2026-11-30: Active voice. Headings are 3 to 6 words; descriptions say what the person gets, never system internals.
+  Sign up and Sign in have their own heading and side panel, and the primary button matches the chosen tab. Counts
+  include the owner ("1 member · 0 invitations pending") (RRDSCRUM-888).
+- 2026-11-30: A page has one primary action, never repeated in a table footer. A recovery action sits where the event
+  is shown ("Tour skipped. Replay tour"), never only in Account settings (RRDSCRUM-888).
+
 ## Say it once
 
 - 2026-11-30: The logo appears once per screen (the top bar); value panels and cards never repeat it. No developer
@@ -66,7 +99,9 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
   generation"), a note about an action directly under it (RRDSCRUM-797, 856, 857, 869).
 - 2026-11-29: A primary action is never enabled when it would act on nothing: on a one-field form it stays disabled
   until the field has a value; a count-based action names the count and is disabled at 0 with the reason; every
-  choice shows how many items it covers (RRDSCRUM-834; owner decision 30 Nov 2026 on Verify email, RRDSCRUM-869).
+  choice shows how many items it covers. A disabled or locked control says why on hover and focus ("Create a design
+  project first", "Complete steps 1 and 2 first") (RRDSCRUM-834, 888; owner decision 30 Nov 2026 on Verify email,
+  RRDSCRUM-869).
 - 2026-11-29: A confirm offers only choices that do something; a required reason is a textarea with a placeholder and
   a required marker; inline choices keep their fieldset and legend (RRDSCRUM-834).
 - 2026-11-29: Confirmations ("Unlink LinkedIn?") and sign-in checks ("Confirm it is you") are modal dialogs centred
@@ -100,12 +135,88 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
 - 2026-11-29: Never stack two full-width callouts; a second message is a quiet one-line note with its icon
   (RRDSCRUM-856).
 - 2026-11-29: An inline error says what went wrong, never a format rule the value already meets (RRDSCRUM-869).
+- 2026-11-30: A form never opens red: a field shows its error only after the person leaves it on this screen or
+  submits. Moving between screens (Sign in to Create account) starts with no field marked. Gate:
+  `error-on-fresh-form` (RRDSCRUM-925).
+- 2026-11-30: An error keeps the person on the step where it happened, with that step's form, so they can fix it and
+  try again (a refused new password stays on Set a new password). An error notice is red with the error icon, never
+  the teal or blue info callout. Every such flow has a browser journey test end to end, on Dev's mock and on UAT's
+  Cognito (owner, "ensure that these kind of issues dont happen for customers or me in the future"; RRDSCRUM-920).
 - 2026-11-29: A one-time code is one field (`autocomplete="one-time-code"`, numeric keyboard), never one-digit boxes
   (RRDSCRUM-869).
 - 2026-11-29: Labels sit above fields. A list the person chooses from has a checkbox per row (key and title on one
   line, status pill beside it) and, from 3 rows, "Select all (N)" in its header (RRDSCRUM-856).
 - 2026-11-29: An uploaded image shows a thumbnail and Replace (or Upload when empty); an input that imports or fetches
   has its button beside it and says what it brings in (RRDSCRUM-857).
+
+## Account screens
+
+Sign-in, sign-up, verify, recovery and workspace steps, ours and customers'. Design Studio's agent gate refuses the
+marked ones (`authRuleFindings`) and warns customers as they edit; the app's browser tests check the rest.
+
+- 2026-11-30: An "or continue with email" divider always has sign-in providers above it. Gate: `orphan-divider`
+  (RRDSCRUM-911).
+- 2026-11-30: A provider that is not live yet is a visibly disabled button (dimmed, not-allowed cursor) with a
+  "Coming soon" pill inside it; never an active-looking button with a helper line under it saying it does not work.
+  Gate: `dead-provider` (RRDSCRUM-925, replaces the "says why" line of RRDSCRUM-911).
+- 2026-12-01: Every sign-in provider the product offers shows on Sign in and Create account, live or Coming soon: a
+  planned one is never hidden while another shows as Coming soon (BuildProveShip: Google, LinkedIn, GitHub, in that
+  order). Each is a full-width button on its own row with its mark before the label, so the "Coming soon" pill fits
+  inside (replaces "in one row" of RRDSCRUM-911). Nothing shows until the provider's availability is known, so a
+  button never flashes Coming soon and then turns live. Gate: `unmarked-provider`; guard: `account-card-browser.test.ts`
+  (RRDSCRUM-951).
+- 2026-12-01: Sign in and Create account offer the same providers from one list, rendered by one component; no
+  per-tab list. Guard: `account-card-browser.test.ts` compares the provider names on both tabs (RRDSCRUM-951).
+- 2026-11-30: "Forgot your password?" is right-aligned on the Password label row, never centred below the field. Gate:
+  `forgot-link-below-field` (RRDSCRUM-914).
+- 2026-11-30: A note under the main action sits in a footer with a rule above it, never pressed against the button.
+  Gate: `note-against-action` (RRDSCRUM-915).
+- 2026-11-30: A callout's icon is an outlined symbol (info, warning), never a filled dot or digit that reads as a count.
+  Gate: `numbered-callout` (RRDSCRUM-919).
+- 2026-11-30: "Back to …" is a text link with a left arrow, never a boxed button that looks disabled. Gate:
+  `back-link-as-box`; `action-as-link` allows a "Back to …" link (RRDSCRUM-918).
+- 2026-11-30: The rail, form and context panel are one elevated card whose panes have equal heights, on a soft ambient
+  background; never separate flat boxes of different heights (RRDSCRUM-913).
+- 2026-11-30: The context panel is written for its step: sign-in shows the product at work (run progress and recent
+  activity), recovery shows account and approval integrity, verify shows email verification and audit trail, workspace
+  steps show roles and isolation. No two steps share a title or illustration (RRDSCRUM-912, 916).
+- 2026-11-30: A showcase is never a bare status line: it uses ui-web `RunStatus` (progress bar and result chips) and
+  `Timeline`, with realistic sample data (RRDSCRUM-912). Any activity feed or timeline reads newest first. Gate:
+  `activity-oldest-first` (RRDSCRUM-925).
+- 2026-11-30: The step rail runs the full card height and ends in a footer. "Encrypted connection" shows only on https;
+  a local page says it is not encrypted (RRDSCRUM-917).
+- 2026-11-30: Where a Sign in / Create account switch is shown, it is the only way between the two: no second
+  "Already have an account? Sign in" or "New here?" link under the form. Gate: `duplicate-account-switch`
+  (RRDSCRUM-925).
+- 2026-11-30: The sign-up context panel is about creating an account and shipping releases (a release readiness gate),
+  never content copied from sign-in such as a "Sign-in regression" run; each step's showcase has its own run or facts.
+  Gate: `showcase-off-step` (RRDSCRUM-925).
+- 2026-11-30: An account screen's primary action points forward with an arrow ("Sign in →", "Create account →"); its
+  accessible name stays the plain verb. Gate: `primary-without-arrow` (RRDSCRUM-925).
+- 2026-11-30: The context panel's "Illustrative workspace · not live data" foot sits on the panel's bottom edge: no
+  dead band between the illustration and the foot. The step rail's connectors meet 3:1 (rule-strong, never the
+  1.4:1 rule colour) and every step note shares the title's left edge. Guard: `account-card-browser.test.ts`
+  (RRDSCRUM-925).
+- 2026-11-30: Every step a sign-in can stop at has its own screen in the account card, built from the same parts as
+  the others: the temporary password of an account an admin created opens "Set your password" (New password, the
+  12-character rule, "Set password and sign in", "← Back to sign in") with its own context panel. A step the portal
+  cannot show is never reported as "We couldn't reach …"; a refused password keeps the step. Guard: the account
+  boundary's unit tests and the Dev mock's browser journey (RRDSCRUM-923).
+- 2026-12-01: A screen that confirms a finished action ("Password reset", "Email verified") opens with a green check
+  badge (64px, `green` fill, `green-tint` ring) over a centred heading and lead, and its next step is one full-width
+  primary button ("Continue to sign in →"), never only a small "← Back to sign in" link. Gate:
+  `success-without-mark`, `success-next-as-link` (RRDSCRUM-927).
+- 2026-12-01: Every pane of the account card fills its height: a footer note (the community line, the rail's
+  connection note) sits on the card's bottom edge, level with the other panes' feet, never above a void. Guard:
+  `renderProblems` (a footer more than 48px above its pane's edge) and `account-card-browser.test.ts` (RRDSCRUM-927).
+- 2026-12-01: A stepper is one continuous line from circle to circle, drawn in every step but the last; the rail is
+  wide enough that no step note runs to its edge (the longest, "Make BuildProveShip yours.", keeps 8px clear). Gate:
+  `unjoined-stepper`; guard: `renderProblems` and `account-card-browser.test.ts` (RRDSCRUM-925, 927).
+- 2026-12-01: A line never ends with one word alone ("expire", "you"): each fact in a side panel is at most 44
+  characters so it fits one line at 1280px, and short text uses `text-wrap: pretty`. Tighten the copy before widening
+  the panel. Gate: `fact-too-long`; guard: `renderProblems` (a list item whose last word sits alone) (RRDSCRUM-927).
+- 2026-12-01: Every account-screen fix ships in Dark and Light together, checked in both at 1280 and 1440
+  (RRDSCRUM-927).
 
 ## Real data
 
@@ -124,6 +235,12 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
 - 2026-11-29: Every preview toolbar offers Light and Dark next to the device sizes; a brand preview uses every token
   set (logo, colours, fonts) in both; a token table shows swatches with contrast chips and samples, with search and
   category chips (RRDSCRUM-857).
+
+- 2026-11-30: Design and UI code follows the official practice of its platform: CSS custom properties hold every
+  token and are read with `var()` (no Sass copies, no colour in a component); theme switching changes variables on
+  one root attribute; React components are function components with typed props, semantic elements before ARIA,
+  keys from data ids, effects only for syncing with the outside world, and no component defined inside another.
+  Anything else is a refactor ticket (RRDSCRUM-888).
 
 ## Navigation
 
@@ -149,6 +266,10 @@ review, Actual and Expected in Dark and Light) and the app's browser tests.
   review-queue, detail, overview, form). Before review every screen passes the agent gate and `npm run design:review`
   (drawn checks, AI review, Actual next to Expected in Dark and Light); `studio:put` refuses a failing screen
   (RRDSCRUM-803, 804, 869).
+- 2026-12-01: Agents start every new screen from its page pattern's approved starter, never from a blank file:
+  `npm run studio:new -- <project> <area> <screen-id> --pattern <name>` copies it, the agent edits the copy and puts it
+  with `studio:put --new`. The starters live in Design Studio's Page patterns area; only the owner approves them, and
+  `studio:new` refuses a starter that is not approved (RRDSCRUM-806).
 - 2026-11-30: Customers' designs are right the first time: Design Studio runs every check on every screen it
   generates and fixes what they find before the customer sees it, and checks customers' own edits as they work
   (RRDSCRUM-808).
