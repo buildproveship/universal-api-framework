@@ -1,0 +1,71 @@
+// Test classification: contract
+// Review status: Not Reviewed
+// Evidence: synthetic
+// Scope: Checks the published package shape (scoped name, GitHub Packages registry, packed files cover every export and leave tests out) with npm pack --dry-run; it publishes nothing.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+
+const root = join(import.meta.dirname, "..", "..");
+
+type ExportTarget = string | { [condition: string]: ExportTarget };
+
+interface PackageJson {
+  name?: string;
+  private?: boolean;
+  publishConfig?: { registry?: string };
+  exports?: Record<string, ExportTarget>;
+}
+
+interface PackResult {
+  files: { path: string }[];
+}
+
+const packageJson = JSON.parse(
+  readFileSync(join(root, "package.json"), "utf8"),
+) as PackageJson;
+
+const exportTargets = (target: ExportTarget): string[] =>
+  typeof target === "string"
+    ? [target]
+    : Object.values(target).flatMap(exportTargets);
+
+const packedPaths = (): string[] => {
+  const output = execFileSync(
+    "npm",
+    ["pack", "--dry-run", "--json", "--ignore-scripts"],
+    { cwd: root, encoding: "utf8" },
+  );
+  const parsed = JSON.parse(output) as
+    PackResult[] | Record<string, PackResult>;
+  const results = Array.isArray(parsed) ? parsed : Object.values(parsed);
+  return results.flatMap((result) => result.files.map((file) => file.path));
+};
+
+describe("published package shape", () => {
+  it("is a public scoped package published to GitHub Packages", () => {
+    assert.equal(packageJson.private, undefined);
+    assert.equal(packageJson.name, "@buildproveship/api-framework");
+    assert.equal(
+      packageJson.publishConfig?.registry,
+      "https://npm.pkg.github.com",
+    );
+  });
+
+  it("packs every export target and no compiled tests", () => {
+    const paths = packedPaths();
+    const targets = Object.values(packageJson.exports ?? {})
+      .flatMap(exportTargets)
+      .map((target) => target.replace(/^\.\//u, ""));
+    assert.ok(targets.length > 0, "package.json declares no exports");
+    for (const target of targets) {
+      assert.ok(paths.includes(target), `packed files miss ${target}`);
+    }
+    assert.deepEqual(
+      paths.filter((path) => path.startsWith("dist/tests/")),
+      [],
+    );
+  });
+});

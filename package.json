@@ -1,7 +1,6 @@
 {
-  "name": "universal-api-framework",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@buildproveship/api-framework",
+  "version": "1.0.0",
   "description": "API testing helpers and local API smoke scaffold for BuildProveShip test frameworks",
   "type": "module",
   "packageManager": "npm@11.4.2",
@@ -14,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "tsc",
+    "prepack": "npm run build",
     "generate": "node src/codegen/cli.ts generate",
     "generate:check": "node src/codegen/cli.ts check",
     "test": "npm run build && node --test --test-concurrency=1 --test-reporter=spec dist/tests/*.test.js",
@@ -49,6 +49,16 @@
   },
   "prettier": "@pamirascent/code-governance/prettier",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/buildproveship/universal-api-framework.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "dist/src"
+  ],
   "exports": {
     "./test-data-restore/v1": {
       "types": "./dist/src/test-data-restore/index.d.ts",

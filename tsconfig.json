@@ -7,6 +7,8 @@
     "types": ["node"],
     "rootDir": ".",
     "outDir": "dist",
+    // The published package's "types" exports point at these .d.ts files (RRDPLAT-138).
+    "declaration": true,
     // Stricter than the shared base; this repo already passes both.
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
