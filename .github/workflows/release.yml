@@ -1,39 +1,17 @@
-# Publishes @buildproveship/api-framework to GitHub Packages when a vX.Y.Z tag is pushed (RRDPLAT-138).
-# The tag must match package.json "version". `npm publish` builds the package in `prepack`.
-# Public repo, so this runs on a GitHub-hosted runner only.
+# Publishes @buildproveship/api-framework to GitHub Packages when a vX.Y.Z tag is pushed.
+# Thin caller of the governance release workflow (owner CI decision, 1 Dec 2026, RRDPLAT-187). The job runs in the `release`
+# environment, so the owner approves each publish. The steps live in code-governance; add an input there for a real difference.
 name: Release
 on:
   push:
     tags: ["v*.*.*"]
 permissions:
   contents: read
-  packages: write
-concurrency:
-  group: release
-  cancel-in-progress: false
 jobs:
-  publish:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-          registry-url: https://npm.pkg.github.com
-          scope: "@buildproveship"
-      - name: Tag matches package.json version
-        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check (typecheck, lint, format, guardrails, tests)
-        run: npm run typecheck && npm run lint && npm run format:check && npm run check:guardrails && npm test
-      - name: Publish
-        run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  release:
+    permissions:
+      contents: write
+      packages: write
+    uses: pamirascent/code-governance/.github/workflows/reusable-release-npm.yml@v14.2.0
+    with:
+      install-command: npm ci --no-audit --no-fund
