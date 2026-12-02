@@ -20,3 +20,5 @@ Test cases (drafts, sources, review and approval), test libraries and the owner'
 - 2026-11-30: Each test case records the environments it runs in: all, or the ones the customer picks (dev only, uat
   only, ...). The customer chooses; environment tags in the case (such as `@dev`, `@uat`) set it, and a case with no
   such tags gets an AI suggestion that the customer confirms (RRDTM-155).
+- 2026-12-02: Code layout (RRDSCRUM-938): runs, plans, defects and evidence live in `products/test-management`; intake,
+  drafts and source tests are a shared module under `packages/` that the shell, Design Studio, Jira and Test Management import.
