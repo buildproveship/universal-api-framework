@@ -11,3 +11,5 @@ data. Every number reconciles to its source and shows Verified or Unverified.
   manual mapping. A customer-made mapping shows Unverified until staff review it.
 - 2026-11-25: Connectors are read-only (list and get only). Never guess a vendor's API before its documentation arrives.
 - 2026-11-25: Connector builds stay deferred until a customer signs.
+- 2026-12-02: Code layout (RRDSCRUM-938): the reporting code is a shared package under `packages/`, not a product, so
+  Design Studio imports it without a product-to-product import.

@@ -32,7 +32,7 @@
   "devDependencies": {
     "@apidevtools/json-schema-ref-parser": "^16.0.8",
     "@openapitools/openapi-generator-cli": "2.44.0",
-    "@pamirascent/code-governance": "^14.2.0",
+    "@pamirascent/code-governance": "^14.5.1",
     "@types/k6": "0.54.2",
     "@types/node": "22.19.0",
     "axios": "1.21.1",

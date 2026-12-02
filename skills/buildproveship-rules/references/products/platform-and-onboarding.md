@@ -41,6 +41,12 @@ Sign-up, sign-in, account recovery, the five onboarding steps, the Products swit
   workspace in test data (Dev, UAT) is named and seeded on its own: the approved pilot project is the customer's, and
   the memberships' `workspaces` list names BuildProveShip's own, with fixed ids, an owner grant and every Super Admin.
   Design Studio's workspace is the open project's id, never the workspace's tenant id.
+- 2026-12-02: The owner's onboarding fix list (Dev pages 2-29) is built straight from its target-state table and
+  each fixed screen is published to Design Studio from code: equal-width Existing / Create / Invitation tabs, back
+  link and "Email verified" inside the card header, a security and recovery summary instead of the stepper on
+  recovery screens, footers on the card's bottom edge, arrowed primaries, Google, LinkedIn and GitHub on both tabs, an
+  invite code or link field, Create project that finishes on the server, and the current Dev pill with a live
+  12-character meter on Set your password (RRDSCRUM-961, 962, 963).
 
 ## Where things are
 

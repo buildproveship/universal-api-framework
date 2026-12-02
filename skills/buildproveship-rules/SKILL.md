@@ -15,6 +15,10 @@ made by `npx buildproveship-guardrails sync`, and the `skill-drift` rule fails w
 2. For any screen, flow, component, state or copy: [design rules](references/design.md).
 3. For work on one product: that product's file below. Load only the products you touch.
 
+Load all three before drawing or writing any screen, mockup, canvas, artifact, landing page or copy, also outside a
+repo, and name the files you read in your reply or PR. A design drawn without them is redone (owner, 2 Dec 2026: a
+landing-page draft made from the tokens alone broke ten rules, RRDSCRUM-963).
+
 | Product                          | File                                                                         | Jira             | Jira label                           | Main repos                                                |
 | -------------------------------- | ---------------------------------------------------------------------------- | ---------------- | ------------------------------------ | --------------------------------------------------------- |
 | Platform, sign-in and onboarding | [platform-and-onboarding.md](references/products/platform-and-onboarding.md) | RRDSCRUM         | `product-portal`, `product-platform` | buildproveship, frontend-ui, buildproveship-product-tests |

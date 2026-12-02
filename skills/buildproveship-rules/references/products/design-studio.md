@@ -43,6 +43,16 @@ or Wix without Jira or technical knowledge.
   `rr8-`, `--rr-v8-` and the app's `rr-` classes becomes `bps`. Saved screens are migrated once to new versions noted
   "rename only, approved version vN" that carry the source version's approval over; it is not a new approval
   (RRDSCRUM-934).
+- 2026-12-02: Every customer screen goes through the design quality loop (RRDSCRUM-980): automatic rule checks against
+  BuildProveShip's rules, the customer's Design System and their workspace rules, shown with fixes before approval; a
+  one-click AI second opinion with a target mockup, where suggestions that break the customer's rules are set aside
+  with the reason; two or three variants side by side; and rejected suggestions and fixed flaws become workspace rules.
+- 2026-12-02: A customer's learned rules stay in their own workspace and never reach another tenant; the owner's rules
+  (this skill's design.md) are global and apply to every workspace. A workspace rule may add to or tighten a global
+  rule, never relax it (RRDSCRUM-980, 984).
+- 2026-12-02: The second opinion and variants run on AWS Bedrock (Claude Sonnet 5.5 for the review and mockup, Amazon
+  Nova Pro for variants), metered from each plan's AI quota through the AI gateway, with the provider kept swappable;
+  the owner will revisit the choice (RRDSCRUM-980).
 
 ## Where things are
 
