@@ -75,10 +75,10 @@ their one source: repos point here and never restate them.
    modes (0600 for secrets), no test-only knobs in production modules, no `assert` for runtime checks in Python,
    no secrets in code or logs, dependencies current and audited. _(TDM-01, UPF-11, UPF-21, RPT-09, OBS-02, OBS-03,
    OBS-09, RR-20, TM-24, FUI-08, UPF-19, UPF-22, UAF-15, UAF-18, UA2-16, UA2-17, OBS-16)_
-7. **Keep it maintainable and checked before every push.** One check command runs everything light (`npm run check`); the
+7. **Keep it maintainable and checked before every push.** One check command runs everything light (`npm run check` or `pnpm run check`); the
    pre-push hook is the gate, and there is no pull-request CI check (owner CI decision, 1 Dec 2026, RRDPLAT-187). **Merge
    only once the pre-push check has passed** (squash). `main` must always build (owner rule,
-   30 Nov 2026): work on a branch named after its Jira ticket (`feature/RRDSCRUM-99-demo`; `bugfix/` and `hotfix/`
+   30 Nov 2026): work in an isolated worktree (via the Orchestrator warm workspace launcher when available) on a branch named after its Jira ticket (`feature/RRDSCRUM-99-demo`; `bugfix/` and `hotfix/`
    too), never push to `main`, and rebase on the latest `origin/main` before you push. Pre-push rejects other branch names. A change that adds a check or lint rule fixes every existing
    violation in the same PR, and your local full run proves it. Never bypass a ruleset, even as an admin. Agents may
    merge their own PR only after pre-push `npm run check` passed on the branch head they are merging; hold it with the
@@ -168,6 +168,12 @@ their one source: repos point here and never restate them.
       Two dots, or `origin/main HEAD`, count main's newer commits as yours (`diff-without-merge-base`).
     - Before you push, run the repo's check command once (named in its `AGENTS.md`). Fix every finding it prints in
       one commit, then push once.
+    - On a machine other agents share (the owner's Mac), run the full check through `npx buildproveship-hooks verify`
+      and any standalone heavy runner (`npm test`, `npm ci`, `npm run lint`, `npm run build`, `npm run typecheck`,
+      `npm run check:guardrails`) through `npx buildproveship-hooks run -- <command>`, never raw competing jobs:
+      verify, pre-push, lint, verify-clean, full guardrails, and `run` take one machine-wide lock at below-normal
+      priority so heavy jobs run one at a time instead of overloading the machine and stalling Dev or failing on
+      unrelated test timeouts (RRDPLAT-211, RRDPLAT-481). Never delete the lock folder while its owner process is alive.
 
 ## Before you say "done"
 
@@ -225,7 +231,7 @@ their one source: repos point here and never restate them.
 | read `process.argv[2]` by index                                                                                                                | `node:util` `parseArgs` (or commander / yargs)                                                                                                                                                                                                    | Nov 2026 audit, RRDSCRUM-436 |
 | move CI to a bigger runner, or raise `--max-old-space-size`, because a step ran out of memory                                                  | measure peak memory per step, then remove the repeated work (rule 10); keep a per-step memory budget that fails CI                                                                                                                                | RRDPLAT-143, RRDPLAT-149     |
 | list several tsconfigs in ESLint `parserOptions.project`, or `include` a folder another tsconfig has                                           | one tsconfig per file; lint each tsconfig in its own process                                                                                                                                                                                      | RRDPLAT-144                  |
-| copy the strict tsconfig base into the repo, or run lint, type check or `npm run check` in a second pull-request workflow                      | extend `@pamirascent/code-governance/tsconfig.json`; the shared `reusable-ci.yml` runs each check once (guardrails `tsconfig-copies-base`, `check-runs-twice`)                                                                                    | RRDPLAT-169, RRDPLAT-173     |
+| copy the strict tsconfig base into the repo, or list the same `npm run` step twice in one script                                               | extend `@pamirascent/code-governance/tsconfig.json`; run each check once (guardrails `tsconfig-copies-base`, `check-runs-twice`)                                                                                                                  | RRDPLAT-169, RRDPLAT-173     |
 | lint every file on every pull request, or re-run lint and type checks from nothing                                                             | `buildproveship-hooks lint` (cached, changed files on a pull request) and `buildproveship-hooks affected`                                                                                                                                         | RRDPLAT-170, RRDPLAT-171     |
 | run `tsc --noEmit` on a tsconfig that the same run also compiles, or start a script with `tsc -p` again                                        | type-check each program once per run; later scripts read the build output                                                                                                                                                                         | RRDPLAT-145, RRDPLAT-146     |
 | give one test its own tsconfig that pulls in half the app through wide imports                                                                 | put it in an existing tsconfig, or import the narrow module it needs                                                                                                                                                                              | RRDPLAT-147                  |

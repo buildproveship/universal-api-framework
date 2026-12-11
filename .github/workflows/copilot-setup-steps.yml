@@ -1,4 +1,4 @@
-# Runs before the Copilot coding agent starts, so it can run `npx buildproveship-hooks verify` and its commit hooks.
+# Runs before the Copilot coding agent starts, so it can run `pnpm exec buildproveship-hooks verify` and its commit hooks.
 name: Copilot setup steps
 on: workflow_dispatch
 permissions:
@@ -15,10 +15,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
           registry-url: https://npm.pkg.github.com
           scope: "@buildproveship"
+      - run: corepack enable
       - uses: pamirascent/code-governance/.github/actions/install-gitleaks@2cbada7d9a56183428c9a97ffaef5a66f61b7a16
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}

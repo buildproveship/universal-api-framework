@@ -47,8 +47,38 @@ Sign-up, sign-in, account recovery, the five onboarding steps, the Products swit
   recovery screens, footers on the card's bottom edge, arrowed primaries, Google, LinkedIn and GitHub on both tabs, an
   invite code or link field, Create project that finishes on the server, and the current Dev pill with a live
   12-character meter on Set your password (RRDSCRUM-961, 962, 963).
+- 2026-12-02: Google's onboarding versions win (owner, 2 Dec 2026, 6:27 PM HKT: "Go with Google's versions, always get
+  the better designs"; RRDSCRUM-963). Where Google's onboarding mockups and specs conflict with an earlier mockup, spec or
+  rule, Google's wins.
+- 2026-12-02: The resend cooldown is 45 seconds, one shared constant that the client and the server both import; neither
+  writes the number (owner, 2 Dec 2026; RRDSCRUM-963).
+- 2026-12-02: "Too many incorrect attempts. Wait 15 minutes or request a new code." is shown only because the server
+  enforces a 15-minute lock. The 15 comes from one constant shared by the lock and the message, so the words can never
+  promise a lock the server does not apply (owner, 2 Dec 2026; RRDSCRUM-963).
+- 2026-12-02: Google's per-screen teal shades are added as named tokens. The existing teal stays as an alternative, and
+  old tokens are never deleted (owner, 2 Dec 2026; RRDSCRUM-963).
+- 2026-12-02: A name-taken error for a workspace name, and for a project name within a workspace, comes from a
+  server-side check and uses Google's exact copy; the client never guesses it (owner, 2 Dec 2026; RRDSCRUM-963).
+- 2026-12-02: Create project has no prefilled fields, uses Google's placeholders, carries one plain-words info note and
+  the back link "← Your workspace". Planned paths are static cards without buttons. Workspace tabs keep a fixed panel
+  height. The verification code is a 6-box input (owner, 2 Dec 2026; RRDSCRUM-963).
+- 2026-12-02: Accessibility on every onboarding screen (owner, 2 Dec 2026, 6:31 PM HKT: "Fix the accessibility
+  issues"; RRDSCRUM-963). Input, code-box and switch borders are at least 3:1 against their surface. Placeholder, helper,
+  muted and body text is at least 4.5:1. Focus rings are at least 3:1. Where a Google value fails, the token is adjusted
+  by the minimum needed, keeping its hue, and the tokens file records both the original and the adjusted value. The
+  adjusted values live in `@buildproveship/tokens` (`packages/tokens/src/v8.ts` in buildproveship).
+- 2026-12-06: The approved website sign-in and sign-up pages (RRDSCRUM-1095) are the only designs for those two
+  pages. Their error states (wrong password, too many tries, not verified, no connection and the rest) are added as
+  new versions of the website screens, and the older portal signin and signup screens are retired; verify, setup and
+  complete stay (owner decision, RRDSCRUM-1148).
 
 ## Where things are
 
 - Dev: http://127.0.0.1:33336, Cognito pool `ap-south-1_LFrjGruGB`; start only through the repo script (RRDSCRUM-768).
+- Dev on 33336 always shows the last good build of main (owner, 3 Dec 2026, RRDPLAT-192): on the owner's Mac the Dev
+  keeper (`ops/dev/dev-keeper.sh`, launchd agents `com.buildproveship.dev-main*`) runs it, restarts it and rebuilds it
+  after merges, switching only to a build that passed. Agents never stop, restart, rebuild or kill it, never
+  `pkill`/`killall` by name, never touch the keeper home (`~/.buildproveship/dev-main`), and run their own previews on
+  33337 and up (`npm run dev` picks one). Enforced by the Dev scripts' keeper guards and `.claude/settings.json` deny
+  rules in buildproveship.
 - E2E scenarios: buildproveship-product-tests, feature tree `portal-and-onboarding`.

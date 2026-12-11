@@ -33,7 +33,10 @@ describe("Given the runner image files", () => {
   });
 
   it("When production dependencies are installed, then lifecycle scripts are off and dev dependencies are left out", () => {
-    assert.match(dockerfile, /npm ci --omit=dev --ignore-scripts/);
+    assert.match(
+      dockerfile,
+      /pnpm install --frozen-lockfile --prod --ignore-scripts/,
+    );
   });
 
   it(".dockerignore keeps secrets, git history and local output out of the build context", () => {

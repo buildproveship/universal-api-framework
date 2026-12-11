@@ -53,6 +53,39 @@ or Wix without Jira or technical knowledge.
 - 2026-12-02: The second opinion and variants run on AWS Bedrock (Claude Sonnet 5.5 for the review and mockup, Amazon
   Nova Pro for variants), metered from each plan's AI quota through the AI gateway, with the provider kept swappable;
   the owner will revisit the choice (RRDSCRUM-980).
+- 2026-12-02: Customers build screens from our component library first and use AI only for what it cannot cover, to save
+  their AI quota. The library grows slowly over time from `@buildproveship/ui-web` and the page patterns, one source and
+  never copied: a component enters only through ui-web with an owner-approved design. Design Studio offers a component
+  picker, composes AI output from library components first, and shows the quota used and saved (RRDSCRUM-995 to 999).
+
+- 2026-12-02: Brand and Data sources belong to the workspace and work with no design project; New from Jira starts a
+  design project itself (name, Jira site, tickets, requirements summary, Propose screens). A page that needs a project
+  shows its own next step, never "Back to Design Studio" (RRDSCRUM-1031, 1033, 1038).
+- 2026-12-02: Design Studio pages follow Google's high-fidelity mockups (owner standing decision; only WCAG AA may
+  darken a colour, keeping its hue); our logo, top bar and left nav never change. A replaced look stays as a named
+  alternative, nothing deleted (RRDSCRUM-1030 to 1038).
+- 2026-12-06: A start-up migration of saved versions (such as the bps- rename) copies only what keeps the current
+  screens drawn correctly, never every version a wider "in use" list finds, so it always fits the 100-per-kind limit.
+  Before its PR merges it is dry-run on a VACUUM INTO copy of the real Dev store, and a refusal names its counts
+  (RRDSCRUM-1169, after a Dev start was blocked by 27 needless successors).
+- 2026-12-09: Screen review never hides a waiting draft behind the Library version picker: the queue and search surface
+  waiting screens in other Library versions with a one-click switch, and Overview's "N screens waiting for review" opens
+  them directly (BPSDS-125).
+- 2026-12-10: AI screen proposals build their guide from `design.md` and the page pattern starters, run static gate,
+  computed-render (Dark, Light, 360px) and review checks with up to 2 fix rounds, record first-round pass metrics and
+  render evidence bound to the saved revision, and report "Needs fixing" with findings instead of saving a failing draft
+  (BPSDS-13).
+- 2026-12-11: Design Studio Components & Manual Composition (BPSDS-176 / BPSDS-28 / BPSDS-114 / BPSDS-47 / BPSDS-26):
+  1. The Components catalogue uses plain customer copy (no legacy "Hub" wording), search, category filter chips, Light/Dark
+     live thumbnails, and a responsive categorized card grid backed by `activeComponentCatalogue` (single source of truth
+     from `@buildproveship/ui-web` + starter patterns).
+  2. Component Detail previews every component state across Light, Dark, and Mobile (390px) viewports and displays three
+     separate version sections: workspace versions (workspace-private by default, never auto-shared), BuildProveShip
+     library versions, and reviewed community components.
+  3. Retired legacy catalogue entries remain read-only for history and are excluded from active browsing, the Component
+     Picker, and AI composition.
+  4. Manual Screen Editor and Component Picker insert approved components and save new `In review` Library versions via
+     `putScreen` with zero AI calls, leaving older approved versions intact and read-only.
 
 ## Where things are
 

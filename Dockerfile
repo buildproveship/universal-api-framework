@@ -4,21 +4,21 @@
 #   docker build --secret id=npmrc,src=$HOME/.npmrc -t api-runner .
 FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS build
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN --mount=type=secret,id=npmrc,target=/run/secrets/npmrc \
-    npm ci --ignore-scripts --userconfig /run/secrets/npmrc
+    corepack enable && pnpm install --frozen-lockfile --ignore-scripts --config.userconfig=/run/secrets/npmrc
 COPY tsconfig.json ./
 COPY src ./src
 COPY performance/loopback.ts ./performance/loopback.ts
 COPY tests ./tests
-RUN npm run build
+RUN pnpm run build
 
 FROM node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS runtime
 ENV NODE_ENV=production \
     RR_OUT_DIR=/out
 WORKDIR /app
-COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN corepack enable && pnpm install --frozen-lockfile --prod --ignore-scripts && pnpm store prune || true
 COPY --from=build /app/dist ./dist
 RUN mkdir /out && chown node:node /out
 USER node

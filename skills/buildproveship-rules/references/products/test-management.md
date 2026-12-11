@@ -22,3 +22,34 @@ Test cases (drafts, sources, review and approval), test libraries and the owner'
   such tags gets an AI suggestion that the customer confirms (RRDTM-155).
 - 2026-12-02: Code layout (RRDSCRUM-938): runs, plans, defects and evidence live in `products/test-management`; intake,
   drafts and source tests are a shared module under `packages/` that the shell, Design Studio, Jira and Test Management import.
+- 2026-12-05: A run's release is the name its CI upload carries (such as `v1.4.0`); release sign-off reuses that name
+  (RRDSCRUM-1087, RRDSCRUM-1057).
+- 2026-12-05: A defect counts against its Found in release, filled from the run it came from, else picked from the
+  known release names; never free text, never the Build field. The form change is designed in Design Studio first;
+  Fixed in release comes later (RRDSCRUM-1091).
+- 2026-12-06: Picking a defect's Found in release is optional when the run named none. The defect saves without one
+  and dashboards show it under No release until someone sets it (RRDSCRUM-1091).
+- 2026-12-06: The Author a test case form states its limits: the release name is up to 32 characters, and a
+  failed run is retried 0 to 3 times, 1 by default (owner decision, RRDSCRUM-1108).
+- 2026-12-06: Manual run evidence may be a PDF, up to 10 MB, checked by its `%PDF-` header. A PDF cannot be scanned
+  for secrets, so like video it is stored unscanned: never shown to a Viewer and never on a public proof. This updates
+  the 28 Nov evidence policy (owner decision, 23:50 UTC, RRDSCRUM-1168).
+- 2026-12-06: A manual run step may carry a note and, when blocked, a free-text reason beside its reason code. Each is
+  up to 1,000 characters, scanned and redacted for secrets like text evidence before it is stored, kept as long as the
+  project keeps evidence and then deleted, and never shown on a release proof. This replaces the 26 Nov refusal for
+  these two fields only; actual results stay refused (owner decision, 23:56 UTC, RRDSCRUM-1168).
+- 2026-12-07: Marking a manual run step Blocked asks for both: a required Reason chosen from the closed list
+  (Environment unavailable, Test data unavailable, Dependency failed, Blocked by defect, Not applicable, Out of scope)
+  and an optional "Why is it blocked?" free text, up to 1,000 characters. The step does not save without a Reason
+  (owner decision, 00:21 UTC, RRDSCRUM-1136, design manual-runner v2).
+- 2026-12-07: A release proof share link lasts 14 days by default, as the design shows: Copy share link on the proof
+  page makes a 14-day link. The share-link service offers release proofs 7, 14, 30 or 90 days; live dashboards keep 7,
+  30 or 90 and their own default (owner decision, 02:09 UTC, RRDSCRUM-1058, design release-proof v7).
+- 2026-12-07: A test case with no test data may be reviewed. Its review binds an empty data review and asks no data
+  source. A case that names a data reference with no reviewed row is refused with the reason (400), never reported as
+  a storage outage (owner decision, 02:44 UTC, RRDSCRUM-1174).
+- 2026-12-07: The MVP feature set (config/features.uat.json, shared by UAT and the release Dev) reviews test cases.
+  Reviewing a case is case authoring, never behind test-data review (dataReview); where no test data source is set up,
+  a case that names test data is refused with the reason (400). Manual defects are in the MVP too, and turn on once
+  hosted central has a defects store; billing stays off until Stripe is set up; every other flag is unchanged (owner
+  decision, 03:09 UTC, BPSRUN-18).
