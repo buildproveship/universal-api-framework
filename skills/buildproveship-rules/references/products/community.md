@@ -13,3 +13,8 @@ The Build, Prove and Ship community (Dev, QA and DevOps), membership, events, le
 - 2026-11-28: The client picks the items an expert may read, read-only, ending on Delivered or Cancelled, or grants
   temporary project-member access that expires on its own.
 - 2026-11-28: Built after the current Dev testing; payments last, before UAT.
+- 2026-12-07: Career copilot (BPSCOM-27) is human in the loop: we never log in to, edit, apply or message on LinkedIn
+  or a job site for a member. We prepare text, headshots and application kits and open the page; the member submits
+  or sends. No auto-apply, Playwright form-filling or browser extension (owner decision card, BPSCOM-5).
+- 2026-12-07: Career copilot data is private to the member and never readable by their employer's workspace roles
+  (BPSCOM-30).

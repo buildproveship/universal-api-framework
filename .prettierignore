@@ -1,7 +1,7 @@
 dist/
 .tools/
 .performance-results/
-package-lock.json
+pnpm-lock.yaml
 .claude/
 src/generated/
 .sdk-export-tmp/

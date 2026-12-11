@@ -4,6 +4,10 @@ These apply to every product and every agent. Product files add to them.
 
 ## Order of work
 
+- 2026-12-04: Release proof MVP first: import tests, run with evidence, sign off a release, share a release proof link
+  (one generic share-link service), plus self-serve login and a Stripe payment link. It replaces the 30 Nov roadmap;
+  Design Studio and design-preview work wait until launch. The dashboard engine continues alongside, proved first on
+  our own Test Management data (RRDSCRUM-1044).
 - 2026-11-28: Work in this order, and remind the owner if he asks for something out of order: preview every design in
   Design Studio In review; preview them with stress data; fix the designs; fix onboarding; check the tests; the owner
   reviews and approves the tests; correct the implementations; finish Dev onboarding with automated E2E on Dev; then
@@ -32,6 +36,34 @@ These apply to every product and every agent. Product files add to them.
 - 2026-12-02: Renovate opens security fixes weekly (Monday) and every other update monthly; none is automerged. Check each
   PR out on the Mac and run `npm run check` before merging (shared preset `default.json`, `test/package.test.js`).
 
+- 2026-12-07: Work never depends on Claude. Any agent (Copilot, Codex/ChatGPT, local models) carries on from
+  `AGENTS.md`, these plain Markdown rules, Jira filter 10094 "Start here" and the Confluence handover RRDOCS 31916034
+  ("Working without Claude"). Every Claude-only step has a plain equivalent: a Claude thread or card is a Jira comment
+  and a question to Rahul with a recommended option; a Mac Remote Control session is whoever has a shell on the Mac.
+  `.claude/` holds Claude Code wiring only, never a rule another agent needs. Each repo has a
+  `.github/copilot-instructions.md` that points to `AGENTS.md` (Rahul, 7 Dec 2026, RRDPLAT-504).
+- 2026-12-08: Coordinate before delegating. Check Jira and existing work, agree the exact files, name one writer for each
+  non-overlapping file set, and use a separate worktree for each writer. Reuse work already in progress; ask its owner
+  to make overlapping changes. Run deterministic local checks before spending AI credits. For an authorized AI task,
+  send only the relevant diff or files and brief context; do not send a whole repo or retry blindly. Default to
+  DeepSeek for public or synthetic coding only, with no metered fallback. Use Copilot for private coding only within
+  the explicitly approved data and task scope; use Gemini for synthetic UI review. Stop and ask before switching to a
+  metered route. These defaults do not authorize new accounts, credential changes, plans, spend, new data sharing,
+  whole-repo DeepSeek access, or exceptions to data, tool, or deployment restrictions. Review each result and verify
+  it locally before applying it; AI review is never [product approval](#approvals). In the ticket, distinguish
+  included credits used, actual charges, and rework when evidence exists; mark unverified costs unknown rather than
+  zero. See [AI and cost](#ai-and-cost) (RRDPLAT-504).
+- 2026-12-10: Fresh Jira chats enter through the Orchestrator launcher (`control/orchestrate.py workspace prepare`)
+  to receive an exclusive A010 worktree on a ticket branch from `main`. Clean warm slots reuse dependencies when the
+  install fingerprint matches; cold or changed installs use a private A010 npm cache after package preflight (reporting
+  any failing host and stopping before edits), then verify `npm run check:hooks` strictly (`npm run prepare` when
+  needed, RRDPLAT-485). Dirty or unreconciled worktrees are never reset, reused, or removed. Enforced today for
+  supervised Antigravity on the Mac (BuildProveShip pilot); other clients are not claimed enforced until wired
+  (RRDPLAT-499).
+- 2026-12-11: Migrate JS/TS repositories from `npm` to `pnpm` alongside warm worktrees (`control/worktrees.py`),
+  using the shared A010 pnpm store and APFS copy-on-write `node_modules` snapshots so worktree setup never waits
+  on repeated cold installs (owner, RRDPLAT-509).
+
 ## Branching and releases (trunk-based)
 
 - 2026-12-02: Trunk-based development in every repo (RRDPLAT-190). `main` is the only long-lived branch and is always
@@ -46,6 +78,10 @@ These apply to every product and every agent. Product files add to them.
   branch needs a new owner decision, and only if two versions ever need support at once (RRDPLAT-190).
 - 2026-12-02: Unfinished work is merged behind a feature flag, off by default, instead of living on a long-running branch
   (RRDPLAT-190).
+- 2026-12-05: Agents push their own branches and merge their own PRs once pre-push passes, without handing the push or
+  merge to the owner. Never `--admin`, never a force-push or push to `main`, never a secret, never a local `terraform
+apply` or `destroy`. The one-tap human gate stays only for Prod deploys and Terraform applies, and an agent never
+  approves either (RRDPLAT-191).
 
 ## End-to-end tests
 
@@ -78,6 +114,36 @@ These apply to every product and every agent. Product files add to them.
   check's window sizes and zoom. Approving a design makes it the baseline; only the design owner accepts a difference,
   never an agent. The same applies to customers' designs (RRDSCRUM-836).
 
+## Official SDKs and libraries
+
+Applies to every agent. The guards that enforce these rules, and which rules also go into the rules the product
+gives customers' coding agents, are proposed in `docs/official-sdk-guards.md` in pamirascent/code-governance and wait
+for the owner (RRDPLAT-210).
+
+- 2026-12-06: Always use the official SDK, library or supported method; never custom code for a job one already does.
+  Before writing a client, parser, auth flow, crypto envelope, router, wait loop or digest, name in the PR the official
+  option you checked. Custom code found doing such a job is logged as a Bug for repair, with a guard (owner,
+  RRDPLAT-210).
+- 2026-12-06: Cloud and code-host APIs go through their SDKs (AWS SDK v3 / boto3, Octokit), never `aws`, `gh`, `az`
+  or `gcloud` run from application code (RRDSCRUM-1120, RRDPLAT-205, RRDPLAT-209).
+- 2026-12-06: Sign-in uses a certified library: Amplify Auth or `openid-client` for OAuth, PKCE and OIDC; Cognito
+  tokens are verified with `aws-jwt-verify`, other JWTs with `jose`. Never hand-build an authorize URL, token
+  request, PKCE challenge, claim check or token decode (RRDSCRUM-1121, RRDSCRUM-1122).
+- 2026-12-06: One client per external API, from the vendor's SDK or generated from the vendor's own OpenAPI spec, with
+  the SDK's own retry and rate-limit handling; webhooks are verified with the vendor's package (RRDSCRUM-363,
+  RRDSCRUM-1123).
+- 2026-12-06: Inputs are validated against the contract (OpenAPI with Ajv) or a zod schema, never with hand-written
+  key lists and `typeof` chains (RRDSCRUM-1124).
+- 2026-12-06: Formats are parsed with a maintained library (`csv-parse`, `yaml`, `@cucumber/gherkin`,
+  `@atlaskit/adf-utils`), never a hand-written parser (RRDPLAT-205, RRDSCRUM-1123).
+- 2026-12-06: Web pages route through `react-router`, never hand-written `hashchange` listeners (RRDSCRUM-1125).
+- 2026-12-06: Browser tests wait with Playwright's auto-waiting, web-first assertions, `expect.poll`, `toPass` and
+  `page.clock`, never `waitForTimeout`, sleeps or hand poll loops (RRDPLAT-206).
+- 2026-12-06: A digest of structured data uses RFC 8785 canonical JSON (`canonicalDigest` from test-management, or
+  `canonicalize`), never `JSON.stringify` of an object or a hand-written canonicaliser (RRDPLAT-207).
+- 2026-12-06: Encryption uses a standard envelope (jose JWE, or AWS KMS), never a hand-composed cipher format
+  (RRDTDM-42).
+
 ## Jira tickets
 
 - 2026-11-29: Every Jira ticket (RRDSCRUM, RRDTM, RRDTDM, RRDINS, BPS, RRDPLAT, RRDAPI, RRDWEB, RRDMOBILE, RRDPT)
@@ -88,6 +154,11 @@ These apply to every product and every agent. Product files add to them.
   clients) or `product-platform` (CI, infrastructure, repos, brand, agents; cross-cutting). Work that also touches
   other products adds an `also-<product>` label for each, for example `also-jira-app`. Never invent another product
   label; ask the owner first. The "Open tickets with no product" filter must stay empty.
+- 2026-12-06: Each product has its own Jira space; create a ticket in its product's space (RRDPLAT-218). Portal
+  `RRDSCRUM`, Platform `RRDPLAT`, Test Management `RRDTM`, Test Data `RRDTDM`, Insights `RRDINS`, Design Studio `BPSDS`,
+  Runs and Evidence `BPSRUN`, Jira App `BPSJIRA`, QA Community `BPSCOM`, Code Quality `BPSCQ`, Custom Apps `BPSAPP`,
+  Visual Testing `BPSVT`. The product label stays. Open tickets moved on 6 Dec 2026 and their old keys redirect; the
+  old-to-new key map is in Confluence (RRDOCS). Done tickets stay in their old space as history.
 
 ## Brand and wording
 
@@ -106,8 +177,15 @@ These apply to every product and every agent. Product files add to them.
   (RRDSCRUM-768).
 - 2026-11-27: Lean hosting: one small server per environment behind Cloudflare, no open ports. Production only at the
   first customer, in its own AWS account.
-- 2026-11-28: Production at launch: sign-up is feature-flagged off; people who try are asked to email us; we create the
-  account and send a temporary password. Sign-in works.
+- 2026-12-04: Production at launch has self-serve sign-up with a 14-day trial, no card, rate-limited (RRDSCRUM-1059).
+  Replaces the 28 Nov "sign-up off, email us" plan. Payment is a Stripe link (RRDSCRUM-1060).
+- 2026-12-04: Fix UAT first, then build Production as a copy of it from the same modules (RRDPLAT-118, RRDPLAT-11).
+- 2026-12-04: The UAT and Production server may start in any Mumbai zone and on any of t4g.micro, t4g.small (ARM) or
+  t3a.micro (x86), tried in that order; the app images are built for ARM and x86 (RRDPLAT-118, after AWS refused
+  t4g.micro in one pinned zone from 30 Nov to 4 Dec). Replaces "one t4g.micro".
+- 2026-12-05: An owner approval never keeps a runner waiting and wastes no CI time or cost: a Terraform apply opens an
+  approval issue and ends, and Rahul's own "approve" comment, whenever he gets to it, runs the apply of the plan he saw
+  (RRDPLAT-118, after two 30-minute polling windows passed unseen). Replaces the 30 Nov polling approval for Terraform.
 
 ## E2E runs
 

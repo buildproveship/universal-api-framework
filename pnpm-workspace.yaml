@@ -1,0 +1,3 @@
+minimumReleaseAgeExclude:
+  - "@pamirascent/code-governance@14.19.0"
+verifyDepsBeforeRun: false
