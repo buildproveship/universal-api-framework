@@ -12,7 +12,7 @@ jobs:
     permissions:
       contents: write
       packages: write
-    uses: pamirascent/code-governance/.github/workflows/reusable-release-npm.yml@v14.25.0
+    uses: pamirascent/code-governance/.github/workflows/reusable-release-npm.yml@045998e23d7b2650a0b1c5c7a528fd3f4cb17b4f # v14.25.0
     with:
       package-manager: pnpm
       install-command: pnpm install --frozen-lockfile --ignore-scripts
