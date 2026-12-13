@@ -26,12 +26,13 @@
     "perf:dev:fixture-fail": "node performance/run.ts --profile dev --workload dev-smoke --fixture failing",
     "perf:dev:baseline": "node performance/run.ts --profile dev --workload dev-baseline",
     "check:guardrails": "buildproveship-guardrails",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:guardrails && pnpm test",
+    "check:arch": "bps-arch-guard",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:guardrails && pnpm run check:arch && pnpm test",
     "test:full": "pnpm run check && pnpm run test:performance",
     "prepare": "buildproveship-hooks install"
   },
   "devDependencies": {
-    "@pamirascent/code-governance": "^14.31.2",
+    "@pamirascent/code-governance": "^14.32.0",
     "@types/k6": "0.54.2",
     "@types/node": "22.19.0",
     "eslint": "10.15.0",
@@ -100,5 +101,12 @@
       "types": "./dist/src/suggestions/impact.d.ts",
       "default": "./dist/src/suggestions/impact.js"
     }
+  },
+  "buildproveship-hooks": {
+    "push-policy": "hosted-merge-gate",
+    "hosted-status-check": "ci / ci",
+    "pre-commit": [
+      "node node_modules/@pamirascent/code-governance/guardrails/arch-cli.js --staged"
+    ]
   }
 }

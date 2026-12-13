@@ -71,20 +71,20 @@ async function main(argv: string[]): Promise<number> {
         await generateInto(client.spec, scratch);
         rmSync(target, { recursive: true, force: true });
         cpSync(scratch, target, { recursive: true });
-        console.log(`generated ${relative(root, target)}`);
+        process.stdout.write(`${relative(root, target)} generated\n`);
       } else if (command === "check") {
         await generateInto(client.spec, scratch);
         const problems = differences(scratch, target);
         if (problems.length > 0) {
-          console.error(
-            `Drift in ${relative(root, target)}; run npm run generate:\n${problems.join("\n")}`,
+          process.stderr.write(
+            `Drift in ${relative(root, target)}; run pnpm run generate:\n${problems.join("\n")}\n`,
           );
           return 1;
         }
-        console.log(`${relative(root, target)} is up to date`);
+        process.stdout.write(`${relative(root, target)} is up to date\n`);
       } else {
-        console.error(
-          "Usage: cli.ts generate [--out dir] | check [--against dir]",
+        process.stderr.write(
+          "Usage: cli.ts generate [--out dir] | check [--against dir]\n",
         );
         return 2;
       }

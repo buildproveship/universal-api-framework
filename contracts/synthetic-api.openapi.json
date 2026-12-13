@@ -3,7 +3,7 @@
   "info": {
     "title": "Synthetic API",
     "version": "1.0.0",
-    "description": "Contract of the owned synthetic API in tests/fixtures/synthetic-api.ts. Synthetic data only; it describes the test fixture, not any customer or ReleaseReady API."
+    "description": "Contract of the owned synthetic API in tests/fixtures/synthetic-api.ts. Synthetic data only; it describes the test fixture, not any customer or BuildProveShip API."
   },
   "servers": [{ "url": "http://127.0.0.1:3000" }],
   "paths": {

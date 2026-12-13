@@ -1,0 +1,76 @@
+name: Linux PR check
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: linux-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    name: ci / ci
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Identify documentation-only changes
+        id: paths
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          # Compare immutable revisions. Missing or truncated file lists run the full gate.
+          if gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD_SHA" |
+            jq -e --arg count "$COUNT" '
+              def doc: endswith(".md") or startswith("docs/") or . == "LICENSE";
+              (.files | length > 0 and (length | tostring) == $count) and
+              all(.files[]; (.filename | doc) and ((.previous_filename // .filename) | doc))
+            ' >/dev/null; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.paths.outputs.docs != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.paths.outputs.docs != 'true'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.paths.outputs.docs != 'true'
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/.cache/node/corepack
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+      - run: corepack enable
+        if: steps.paths.outputs.docs != 'true'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        if: steps.paths.outputs.docs != 'true'
+      - name: Check architecture against the PR base
+        if: steps.paths.outputs.docs != 'true' && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git cat-file -e "$BASE_SHA^{commit}"
+          node_modules/.bin/bps-arch-guard --base "$BASE_SHA"
+      - name: Check generated OpenAPI client
+        if: steps.paths.outputs.docs != 'true'
+        run: pnpm run generate:check
+      - name: Run repository checks
+        if: steps.paths.outputs.docs != 'true'
+        run: pnpm run check

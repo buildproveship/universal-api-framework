@@ -94,11 +94,12 @@ describe("Given a profile fetch guard on an owned loopback API", () => {
     assert.equal(api.requestCount, before);
   });
 
-  it("When the destination is another origin, then it is blocked and receives nothing", async () => {
+  it("When the destination is another origin or invalid URL, then it is blocked and receives nothing", async () => {
     const before = other.requestCount;
     const guarded = createProfileFetch(profileFor(api.origin, ["GET"]));
 
     await assert.rejects(guarded(`${other.origin}/health`), /origin/i);
+    await assert.rejects(guarded("not-a-url"), /invalid target URL/i);
     assert.equal(other.requestCount, before);
   });
 

@@ -2,6 +2,8 @@
 
 Follow the shared agent rules in AGENTS.md.
 
+@AGENTS.md
+
 ## Design and product rules (all agents)
 
 Load `skills/buildproveship-rules/SKILL.md` at the start of any design, product or feature work: its owner rules always,
@@ -10,16 +12,13 @@ update that file in pamirascent/code-governance in the same piece of work as the
 in the commit (the shared `commit-msg` hook checks it). This applies to every agent: Claude, Codex and ChatGPT,
 Copilot, local models and the product's Bedrock agents.
 
+## Before starting Claude Code
+
+Use Claude Code 2.1.295 or later. Provision the checkout first with `corepack enable`, `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm run prepare`. The Bash policy blocks commands if the packaged hook cannot run. Restore dependencies from the checkout setup environment before starting a session.
+
 ## Code quality (all changes)
 
-Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done: no legacy
-or compatibility code without a named consumer; search npm, the SDK, the framework or the CLI before writing a
-helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
-`@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
-a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
-The check command is `npm run check`; it runs `npm run check:guardrails`, and the husky pre-push hook runs it.
-
-@AGENTS.md
+Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done (full block in AGENTS.md). The check command is `pnpm run check`; it runs `pnpm run check:guardrails`, and Linux CI runs it.
 
 ## Git hooks are the gate (all agents)
 

@@ -129,7 +129,7 @@ const readme = (
 ): string => `# Customer API SDK (API version ${specVersion})
 
 TypeScript/fetch client generated from your reviewed OpenAPI version, plus starter contract tests. It runs locally or
-in your own CI; no ReleaseReady account or hosted runtime is needed.
+in your own CI; no BuildProveShip account or hosted runtime is needed.
 
 ## Use
 
