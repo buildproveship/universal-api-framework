@@ -1,7 +1,7 @@
 // Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: the pinned OpenAPI Generator (real CLI, typescript-axios) exports a customer SDK bundle from a synthetic normalized document; the bundle is checked for determinism, manifest content, secret-free output, omissions and an independent typecheck; no publication, tenant access control or target request.
+// Scope: the pinned generator (real library, openapi-typescript) exports a customer SDK bundle from a synthetic normalized document; the bundle is checked for determinism, manifest content, secret-free output, omissions and an independent typecheck; no publication, tenant access control or target request.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -96,9 +96,16 @@ describe(
     });
     const fresh = (): string => mkdtempSync(join(scratchRoot, "bundle-"));
 
-    it("When exported, then the bundle has a typed client, case starter tests, config template, README, omissions report and manifest", () => {
+    it("refuses a reused output directory and preserves its existing files", async () => {
       const out = fresh();
-      exportSdkBundle(request(out));
+      mkdirSync(join(out, "sdk"));
+      await assert.rejects(exportSdkBundle(request(out)), /empty owned/);
+      assert.deepEqual(readdirSync(out), ["sdk"]);
+    });
+
+    it("When exported, then the bundle has a typed client, case starter tests, config template, README, omissions report and manifest", async () => {
+      const out = fresh();
+      await exportSdkBundle(request(out));
       const files = listFiles(out);
 
       for (const expected of [
@@ -109,7 +116,7 @@ describe(
         "package.json",
         "tsconfig.json",
         "sdk/index.ts",
-        "sdk/api/default-api.ts",
+        "sdk/paths.ts",
         "tests/contract.test.ts",
       ]) {
         assert.ok(files.includes(expected), `missing ${expected}`);
@@ -120,11 +127,11 @@ describe(
       );
     });
 
-    it("When exported twice from the same inputs, then every file and the artifact hash are identical", () => {
+    it("When exported twice from the same inputs, then every file and the artifact hash are identical", async () => {
       const a = fresh();
       const b = fresh();
-      const first = exportSdkBundle(request(a));
-      const second = exportSdkBundle(request(b));
+      const first = await exportSdkBundle(request(a));
+      const second = await exportSdkBundle(request(b));
 
       assert.equal(first.artifactHash, second.artifactHash);
       assert.deepEqual(listFiles(a), listFiles(b));
@@ -137,9 +144,9 @@ describe(
       }
     });
 
-    it("When the manifest is read, then it records spec version and hash, case references, generator and runtime versions and the artifact hash", () => {
+    it("When the manifest is read, then it records spec version and hash, case references, generator and runtime versions and the artifact hash", async () => {
       const out = fresh();
-      const result = exportSdkBundle(request(out));
+      const result = await exportSdkBundle(request(out));
       const manifest = JSON.parse(
         readFileSync(join(out, "manifest.json"), "utf8"),
       ) as Record<string, unknown>;
@@ -148,23 +155,23 @@ describe(
         specVersion: "1.2.3",
         specHash: sha256(document()),
         cases: [{ caseId: "API-WIDGET-001", revision: 3 }],
-        generator: { name: "typescript-axios", version: "7.28.0" },
+        generator: { name: "openapi-typescript", version: "7.13.0" },
         runtime: {
-          axios:
+          "openapi-fetch":
             manifest.runtime &&
-            (manifest.runtime as Record<string, string>).axios,
+            (manifest.runtime as Record<string, string>)["openapi-fetch"],
         },
         artifactHash: result.artifactHash,
       });
       assert.match(
-        (manifest.runtime as Record<string, string>).axios ?? "",
+        (manifest.runtime as Record<string, string>)["openapi-fetch"] ?? "",
         /^\d+\.\d+\.\d+$/,
       );
     });
 
-    it("When every file is inspected, then it holds no secret, no example value, no spec copy and no non-placeholder config", () => {
+    it("When every file is inspected, then it holds no secret, no example value, no spec copy and no non-placeholder config", async () => {
       const out = fresh();
-      exportSdkBundle(request(out));
+      await exportSdkBundle(request(out));
 
       for (const file of listFiles(out)) {
         const text = readFileSync(join(out, file), "utf8");
@@ -180,7 +187,7 @@ describe(
       );
     });
 
-    it("When the document uses a construct the generator ignores, then the omissions report names it", () => {
+    it("When the document uses a construct the generator ignores, then the omissions report names it", async () => {
       const out = fresh();
       const source = document({
         "/hook": {
@@ -197,7 +204,7 @@ describe(
           },
         },
       });
-      exportSdkBundle(request(out, source));
+      await exportSdkBundle(request(out, source));
       const omissions = JSON.parse(
         readFileSync(join(out, "omissions.json"), "utf8"),
       ) as { construct: string; operationId: string }[];
@@ -207,9 +214,9 @@ describe(
       ]);
     });
 
-    it("When the bundle is built on its own, then the SDK typechecks without the API test engine", () => {
+    it("When the bundle is built on its own, then the SDK typechecks without the API test engine", async () => {
       const out = fresh();
-      exportSdkBundle(request(out));
+      await exportSdkBundle(request(out));
 
       execFileSync(
         join(root, "node_modules", ".bin", "tsc"),

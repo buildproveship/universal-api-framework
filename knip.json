@@ -5,6 +5,6 @@
     "src/runner/main.ts",
     ".claude/hooks/*.js"
   ],
-  "ignoreDependencies": ["k6", "@openapitools/openapi-generator-cli", "axios"],
+  "ignoreDependencies": ["k6"],
   "ignore": ["src/generated/**"]
 }

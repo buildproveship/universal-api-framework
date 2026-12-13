@@ -4,3 +4,5 @@ dist/
 .performance-results/
 .e2e-results/
 .sdk-export-tmp/
+
+.cache/prettier/.prettiercache

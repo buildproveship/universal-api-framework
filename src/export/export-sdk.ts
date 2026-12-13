@@ -1,21 +1,18 @@
-// Exports a customer-owned TypeScript/Axios SDK bundle from one validated, normalized OpenAPI version: generated
-// client (pinned OpenAPI Generator `typescript-axios`), starter contract tests for the selected reviewed cases,
+// Exports a customer-owned TypeScript/fetch SDK bundle from one validated, normalized OpenAPI version: generated
+// client (locked generator `openapi-typescript`), starter contract tests for the selected reviewed cases,
 // config template with placeholders only, README, omissions report and a manifest with a deterministic artifact hash.
 // Examples and servers are stripped before generation so no sample value or credential reaches the bundle, and the
 // specification itself is never copied in. Nothing here publishes, activates CI or contacts a target.
-import { execFileSync } from "node:child_process";
+import { generateTypes, clientSource } from "../codegen/client.js";
 import {
-  existsSync,
+  lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import canonicalize from "canonicalize";
 import { sha256 } from "../versioning/hash.js";
 
@@ -43,33 +40,13 @@ export interface ExportResult {
   readonly omissions: readonly Omission[];
 }
 
-const GENERATOR = "typescript-axios";
-// Source runs from src/export, the build from dist/src/export; the repo root is the nearest folder with the pin file.
-function findRoot(from: string): string {
-  return existsSync(join(from, "openapitools.json"))
-    ? from
-    : findRoot(resolve(from, ".."));
-}
-const root = findRoot(import.meta.dirname);
+const GENERATOR = "openapi-typescript";
 const require = createRequire(import.meta.url);
 const versionOf = (name: string): string =>
   (require(`${name}/package.json`) as { version: string }).version;
-const generatorVersion = (
-  JSON.parse(readFileSync(join(root, "openapitools.json"), "utf8")) as {
-    "generator-cli": { version: string };
-  }
-)["generator-cli"].version;
-
+const generatorVersion = versionOf(GENERATOR);
 // The generator does not model these; they are reported instead of silently dropped.
 const OMITTED_CONSTRUCTS = ["callbacks"] as const;
-const GENERATOR_BOOKKEEPING = [
-  ".openapi-generator",
-  ".openapi-generator-ignore",
-  "git_push.sh",
-  ".gitignore",
-  ".npmignore",
-  "docs",
-];
 const METHODS = [
   "get",
   "put",
@@ -137,35 +114,6 @@ function write(outDir: string, file: string, content: string): void {
   writeFileSync(path, content);
 }
 
-function generateClient(spec: string, sdkDir: string): void {
-  const scratch = mkdtempSync(join(tmpdir(), "uaf-export-"));
-  try {
-    const specPath = join(scratch, "spec.json");
-    writeFileSync(specPath, spec);
-    execFileSync(
-      join(root, "node_modules", ".bin", "openapi-generator-cli"),
-      [
-        "generate",
-        "--generator-name",
-        GENERATOR,
-        "--input-spec",
-        specPath,
-        "--output",
-        sdkDir,
-        "--global-property",
-        "apis,models,supportingFiles",
-        "--additional-properties",
-        "supportsES6=true,withSeparateModelsAndApi=true,apiPackage=api,modelPackage=model",
-      ],
-      { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
-    );
-    for (const entry of GENERATOR_BOOKKEEPING)
-      rmSync(join(sdkDir, entry), { recursive: true, force: true });
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
 const contractTests = (cases: readonly CaseRef[]): string =>
   `// Starter contract tests for reviewed cases. Replace each todo with a check that runs through the generated
 // client in ../sdk against a target you have approved. These are contract checks, not complete business E2E tests.
@@ -180,7 +128,7 @@ const readme = (
   specVersion: string,
 ): string => `# Customer API SDK (API version ${specVersion})
 
-TypeScript/Axios client generated from your reviewed OpenAPI version, plus starter contract tests. It runs locally or
+TypeScript/fetch client generated from your reviewed OpenAPI version, plus starter contract tests. It runs locally or
 in your own CI; no ReleaseReady account or hosted runtime is needed.
 
 ## Use
@@ -201,17 +149,40 @@ in your own CI; no ReleaseReady account or hosted runtime is needed.
 ## Known gaps
 
 See \`omissions.json\` for constructs the generator does not cover. Contract checks are not complete business
-end-to-end tests. Generated code is licensed under the OpenAPI Generator and Axios licences (Apache-2.0 and MIT);
+end-to-end tests. Generated code is licensed under the openapi-typescript and openapi-fetch licences (MIT);
 keep their notices if you redistribute it.
 `;
 
-export function exportSdkBundle(request: ExportRequest): ExportResult {
+export async function exportSdkBundle(
+  request: ExportRequest,
+): Promise<ExportResult> {
+  if (
+    sha256(request.specSource) !== request.specHash ||
+    !request.cases.length ||
+    !request.cases.every(
+      (c) =>
+        /^[a-zA-Z0-9_-]{1,64}$/.test(c.caseId) &&
+        Number.isSafeInteger(c.revision) &&
+        c.revision > 0,
+    ) ||
+    !/^\d+\.\d+\.\d+$/.test(request.specVersion)
+  )
+    throw new Error("Invalid export references");
+  request = structuredClone(request);
   const doc = JSON.parse(request.specSource) as Json;
   const omissions = omissionsOf(doc);
   const spec = canonicalize(strip(doc)) ?? "";
-  generateClient(spec, join(request.outDir, "sdk"));
+  const types = await generateTypes(spec);
+  mkdirSync(request.outDir, { recursive: true });
+  if (
+    !lstatSync(request.outDir).isDirectory() ||
+    readdirSync(request.outDir).length
+  )
+    throw new Error("Export requires an empty owned directory");
+  write(request.outDir, "sdk/paths.ts", types);
+  write(request.outDir, "sdk/index.ts", clientSource);
 
-  const axios = versionOf("axios");
+  const runtime = { "openapi-fetch": versionOf("openapi-fetch") };
   write(request.outDir, "tests/contract.test.ts", contractTests(request.cases));
   write(request.outDir, "README.md", readme(request.specVersion));
   write(request.outDir, ".env.example", "API_BASE_URL=\nAPI_TOKEN=\n");
@@ -233,7 +204,7 @@ export function exportSdkBundle(request: ExportRequest): ExportResult {
           typecheck: "tsc --noEmit",
           test: "node --test --experimental-strip-types tests/",
         },
-        dependencies: { axios },
+        dependencies: runtime,
         devDependencies: {
           typescript: versionOf("typescript"),
           "@types/node": versionOf("@types/node"),
@@ -282,7 +253,7 @@ export function exportSdkBundle(request: ExportRequest): ExportResult {
         specHash: request.specHash,
         cases: request.cases,
         generator: { name: GENERATOR, version: generatorVersion },
-        runtime: { axios },
+        runtime,
         artifactHash,
       },
       null,

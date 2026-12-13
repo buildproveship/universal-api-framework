@@ -43,7 +43,24 @@ describe("Given the shared code-governance package", () => {
     );
     assert.match(
       read(".npmrc"),
-      /^@pamirascent:registry=https:\/\/npm\.pkg\.github\.com$/m,
+      /^@pamirascent:registry=https:\/\/registry\.npmjs\.org$/m,
     );
   });
+});
+
+it("retains the private scope and needs no registry token for tooling", () => {
+  assert.ok(
+    read(".npmrc").includes(
+      "@buildproveship:registry=https://npm.pkg.github.com",
+    ),
+  );
+  assert.doesNotMatch(
+    read("pnpm-lock.yaml"),
+    /npm\.pkg\.github\.com.*pamirascent/,
+  );
+  assert.doesNotMatch(read("Dockerfile"), /secret|userconfig|\|\| true/);
+  assert.doesNotMatch(
+    read(".github/workflows/copilot-setup-steps.yml"),
+    /NODE_AUTH_TOKEN/,
+  );
 });

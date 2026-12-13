@@ -39,6 +39,13 @@ export async function runRunner(
   }
   const runId = valueOrDefault(env.RR_RUN_ID, randomUUID());
   const suite = valueOrDefault(env.RR_SUITE, DEFAULT_SUITE);
+  if (
+    !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/.test(runId) ||
+    ![DEFAULT_SUITE, "dist/tests/api-e2e.test.js"].includes(suite)
+  ) {
+    log("Config error: invalid run reference or unapproved suite.");
+    return 2;
+  }
   const outDir = join(valueOrDefault(env.RR_OUT_DIR, DEFAULT_OUT_DIR), runId);
   mkdirSync(outDir, { recursive: true });
   log(`Run ${runId}: suite ${suite} against ${target.origin}`);

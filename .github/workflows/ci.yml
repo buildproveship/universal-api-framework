@@ -1,0 +1,56 @@
+name: ci
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    if: github.event_name == 'merge_group' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Classify documentation-only changes
+        id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" |
+            jq -r --argjson count "$COUNT" '
+              flatten | (length > 0 and length == $count and
+              all(.[] | (.filename, .previous_filename // empty); test("(^docs/|[.]md$|^LICENSE$)")))
+              | "docs=\(.)"' >> "$GITHUB_OUTPUT"
+      - if: steps.changes.outputs.docs != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.changes.outputs.docs != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - if: steps.changes.outputs.docs != 'true'
+        run: corepack enable
+      - name: Cache pnpm store
+        if: steps.changes.outputs.docs != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+      - if: steps.changes.outputs.docs != 'true'
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - if: steps.changes.outputs.docs != 'true'
+        run: pnpm run generate:check
+      - if: steps.changes.outputs.docs != 'true'
+        run: pnpm run check

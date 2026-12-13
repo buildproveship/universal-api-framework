@@ -2,7 +2,8 @@
 // skipped, cancelled and errored scenarios keep a visible reason. Evidence is redacted by allowlist before it enters
 // the report, unsafe evidence is withheld and disclosed, and provenance identifies what was tested without secrets.
 // Nothing here uploads anything: sending evidence anywhere is a separate, opt-in step.
-import { looksSecret, redactBody, redactHeaders, redactUrl } from "./redact.js";
+import { looksSecret } from "../redaction.js";
+import { redactBody, redactHeaders, redactUrl } from "./redact.js";
 import type { RedactedBody } from "./redact.js";
 
 type Status =

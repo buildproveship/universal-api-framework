@@ -74,7 +74,13 @@ function staticProblems(input: RunSettingsInput): Problem[] {
   else if (!input.destinations.every((d) => isExactOrigin(d.origin)))
     found.push(problem("destination-invalid"));
   if (input.bindings.length === 0) found.push(problem("bindings-missing"));
-  if (!Object.values(input.limits).every((n) => Number.isInteger(n) && n > 0))
+  if (
+    ![
+      input.limits.timeoutMs,
+      input.limits.maxConcurrency,
+      input.limits.maxRequestsPerSecond,
+    ].every((n) => Number.isInteger(n) && n > 0)
+  )
     found.push(problem("limit-invalid"));
   const refs = [
     ...input.credentialRefs.map((r) => r.scope),
@@ -105,6 +111,7 @@ export async function prepareRunSettings(
   input: RunSettingsInput,
   deps: { readonly bindings: BindingValidator },
 ): Promise<PrepareResult> {
+  input = structuredClone(input);
   const problems = staticProblems(input);
   if (problems.length > 0) return { ok: false, problems };
 

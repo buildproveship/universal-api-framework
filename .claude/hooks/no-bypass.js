@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Claude Code PreToolUse hook for the Bash tool (owner CI decision, 1 Dec 2026, RRDPLAT-187): the git hooks are the
-// only gate, so an agent must never skip them. Refuses a command that uses `--no-verify`, `git commit -n`, `HUSKY=0`
+// Claude Code PreToolUse hook for the Bash tool (RRDPLAT-187, RRDPLAT-533): never bypass the shared git hooks.
+// Refuses a command that uses `--no-verify`, `git commit -n`, `HUSKY=0`
 // or a `core.hooksPath` override (`-c core.hooksPath=…` included). Self-contained: `buildproveship-guardrails sync`
 // copies this file byte for byte to `.claude/hooks/no-bypass.js` in every repo, where `.claude/settings.json` runs it.
 // A command that only mentions one of these words (a commit message, a PR body) is refused too: rephrase it.
@@ -105,7 +105,7 @@ export function bypassReason(command, depth = 0) {
  * @param {string} reason
  */
 function refusal(reason) {
-  return `Blocked: this command bypasses the git hooks (${reason}). The pre-commit and pre-push hooks are the only gate (owner CI decision, 1 Dec 2026); never skip, disable or redirect them. Fix what the hook reports, or stop and say the hook looks wrong.`;
+  return `Blocked: this command bypasses the git hooks (${reason}). Never skip, disable or redirect pre-commit, commit-msg, or pre-push. Fix what the hook reports, or stop and say the hook looks wrong.`;
 }
 
 if (import.meta.main) {

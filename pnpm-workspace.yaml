@@ -1,3 +1,10 @@
 minimumReleaseAgeExclude:
-  - "@pamirascent/code-governance@14.19.0"
+  - "@pamirascent/code-governance@14.31.2"
 verifyDepsBeforeRun: false
+registries:
+  "@pamirascent": https://registry.npmjs.org/
+  "@buildproveship": https://npm.pkg.github.com/
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

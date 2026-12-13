@@ -34,7 +34,7 @@ These apply to every product and every agent. Product files add to them.
   files use `BPS_` settings with documented defaults, not Mac-only paths or commands. UAT and Production deploys are
   unchanged (RRDPLAT-188).
 - 2026-12-02: Renovate opens security fixes weekly (Monday) and every other update monthly; none is automerged. Check each
-  PR out on the Mac and run `npm run check` before merging (shared preset `default.json`, `test/package.test.js`).
+  PR out on the Mac and run `pnpm run check` before merging (shared preset `default.json`, `test/package.test.js`).
 
 - 2026-12-07: Work never depends on Claude. Any agent (Copilot, Codex/ChatGPT, local models) carries on from
   `AGENTS.md`, these plain Markdown rules, Jira filter 10094 "Start here" and the Confluence handover RRDOCS 31916034
@@ -54,22 +54,44 @@ These apply to every product and every agent. Product files add to them.
   included credits used, actual charges, and rework when evidence exists; mark unverified costs unknown rather than
   zero. See [AI and cost](#ai-and-cost) (RRDPLAT-504).
 - 2026-12-10: Fresh Jira chats enter through the Orchestrator launcher (`control/orchestrate.py workspace prepare`)
-  to receive an exclusive A010 worktree on a ticket branch from `main`. Clean warm slots reuse dependencies when the
-  install fingerprint matches; cold or changed installs use a private A010 npm cache after package preflight (reporting
-  any failing host and stopping before edits), then verify `npm run check:hooks` strictly (`npm run prepare` when
-  needed, RRDPLAT-485). Dirty or unreconciled worktrees are never reset, reused, or removed. Enforced today for
-  supervised Antigravity on the Mac (BuildProveShip pilot); other clients are not claimed enforced until wired
-  (RRDPLAT-499).
-- 2026-12-11: Migrate JS/TS repositories from `npm` to `pnpm` alongside warm worktrees (`control/worktrees.py`),
-  using the shared A010 pnpm store and APFS copy-on-write `node_modules` snapshots so worktree setup never waits
-  on repeated cold installs (owner, RRDPLAT-509).
+  to receive an exclusive worktree on a ticket branch from `main`. Clean warm slots reuse dependencies when the
+  lockfile fingerprint matches; cold or changed installs use the shared store when configured (`$PNPM_STORE_DIR`)
+  and copy-on-write snapshots after package preflight (reporting any failing host and stopping before edits), then
+  run `pnpm run prepare` and verify `pnpm run check:hooks` strictly (`RRDPLAT-485`, `RRDPLAT-509`). Dirty or
+  unreconciled worktrees are never reset, reused, or removed. Enforced today for supervised Antigravity on the owner
+  host (BuildProveShip pilot); other clients are not claimed enforced until wired (RRDPLAT-499).
+- 2026-12-11: Completed migration of all 9 JS/TS repositories and `ai-orchestrator` from `npm` to `pnpm` (`pnpm@12.28.0`)
+  with warm worktrees (`control/worktrees.py`), optional shared store (`$PNPM_STORE_DIR`), copy-on-write
+  `node_modules` snapshots, `.npmrc` `ignore-scripts=true` (requiring explicit `pnpm run prepare` in fresh worktrees),
+  strict isolation without `shamefully-hoist`, and `pnpm run check` (owner, RRDPLAT-509).
+- 2026-12-12: **Thin local git hooks + Cloud CI single source of truth (`RRDPLAT-533`):** Local `pre-commit` (< 3 s)
+  runs cached Prettier (via `lint-staged`) + `gitleaks git --staged` only (zero ESLint, zero guardrails); `commit-msg`
+  checks the Jira key (< 50 ms); on repos with `hosted-merge-gate` verified on `main` (`ci / ci` + GitHub Branch
+  Protection + recursive Copilot PR review), `pre-push` (< 2 s) blocks direct pushes to `main` and protects immutable
+  release tags only (zero local `check`/`check:push`, zero `git fetch`/rebase block, zero branch-age limit, zero
+  dirty-tree block on branch pushes, and zero `~/.cache/bps-check.lock`). Non-hosted consumers without a verified
+  hosted gate still run lock-free local `check` on clean `HEAD` branch pushes until Cloud PR CI + branch protection
+  are enabled, and `buildproveship-hooks run` is a direct lock-free pass-through.
+
+- 2026-12-12: **Recursive Copilot PR review gate (`RRDPLAT-532`):** Every PR uses the recursive review loop in
+  `skills/buildproveship-agent-standards/references/recursive-pr-review-gate.md` — push once after targeted local
+  checks, request `copilot-pull-request-reviewer[bot]`, fix every valid finding, reply with the fix commit SHA and
+  resolve every thread, re-request Copilot review on the new head SHA, and repeat until a fresh Copilot review
+  returns **0 new findings**, **0 unresolved threads**, and green `merge-proof` before merging.
+- 2026-12-12: **Cloud-native, zero-Mac-dependency dev environments (`RRDPLAT-567`):** Every repository standardizes on
+  `.devcontainer/devcontainer.json` (from `templates/devcontainer-node.json` or `templates/devcontainer-terraform.json`),
+  `.github/workflows/copilot-setup-steps.yml`, and portable environment variables (`TMPDIR`, `PNPM_STORE_DIR`,
+  `BPS_SEALED_STORAGE_ROOT`, `BPS_OWNED_BUILD_TOOLCHAIN_PREFIXES`) with zero hardcoded Mac/Homebrew/volume paths.
+  `@pamirascent/code-governance` dual-publishes to GitHub Packages and public `registry.npmjs.org` via OIDC Trusted
+  Publishing once `vars.ENABLE_NPMJS_PUBLISH == 'true'` (`docs/cloud-agent-environments.md` in
+  `@pamirascent/code-governance`).
 
 ## Branching and releases (trunk-based)
 
 - 2026-12-02: Trunk-based development in every repo (RRDPLAT-190). `main` is the only long-lived branch and is always
   releasable. Each Jira ticket gets one short-lived branch (`feature/RRDSCRUM-123-short-name`, or `bugfix/`, `hotfix/`)
-  that merges into `main` once pre-push passes, ideally within a day or two; pre-push refuses a branch that carries a
-  commit older than 7 days. Never create a `dev`, `develop`, `uat`, `staging`, `prod`, `release/*` or other
+  that merges into `main` once Cloud CI passes, ideally within a day or two; `pre-push` blocks direct pushes to `main`
+  without blocking WIP branch pushes. Never create a `dev`, `develop`, `uat`, `staging`, `prod`, `release/*` or other
   environment or long-lived branch.
 - 2026-12-02: Releases are tags on `main`, never branches: `vX.Y.Z`, or `<package>@X.Y.Z` in a repo that publishes several
   packages. Dev runs `main`; UAT and Production deploy a tag, and promoting a version deploys the same tag to the next
@@ -187,17 +209,37 @@ for the owner (RRDPLAT-210).
   approval issue and ends, and Rahul's own "approve" comment, whenever he gets to it, runs the apply of the plan he saw
   (RRDPLAT-118, after two 30-minute polling windows passed unseen). Replaces the 30 Nov polling approval for Terraform.
 
+## GitHub Actions cost rules (non-negotiable)
+
+- 2026-12-12: **PR concurrency & draft skips:** Every `pull_request` workflow must set `concurrency` with `cancel-in-progress: true` (never cancel `merge_group` or deploy/release workflows), skip draft PRs (`if: ${{ !github.event.pull_request.draft }}`), and include `ready_for_review` in `pull_request.types` whenever `types:` is specified.
+- 2026-12-12: **Docs-only skipping:** Skip docs-only (`*.md`, `docs/**`, `LICENSE`) PRs. Use `paths-ignore` only when no required branch-protection check exists; on repos with required status checks (`ci / ci`, `verify`), classify changed files inside the job before `actions/checkout` and exit 0 so the required check does not hang.
+- 2026-12-12: **Lockfile-only store caches:** Never include `${{ github.sha }}` or `${{ github.run_id }}` in a package-manager store cache key (`~/.local/share/pnpm/store`, `~/.npm`, `~/.cache/pip`, `~/.cache/uv`); key store caches strictly on `hashFiles()` of the lockfile. Keep small incremental check caches (`.cache/tsc`, `.cache/eslint`, `.cache/prettier`) in a separate cache entry.
+- 2026-12-12: **No uncached installs or tool builds:** Every hosted job running `pnpm install`, `npm ci`, or tool installers (`oasdiff`, `gitleaks`, Playwright Chromium, Terraform, TFLint/Checkov) must restore a version/lockfile-keyed cache.
+- 2026-12-12: **Check registry before building:** In deploy workflows, check ECR for immutable tags (`$REF-$ARCH`) before running `setup-node`, `pnpm install`, or `build`. Use BuildKit inline cache (`--cache-to type=inline` with `--cache-from type=registry,ref=$repo:$prev_tag` and `--provenance=false --sbom=false`) against immutable ECR repositories instead of GitHub Actions cache for Docker layers.
+- 2026-12-12: **No micro-job splits & no cross-org `secrets: inherit`:** Merge sequential jobs on the same runner/environment unless a privilege boundary requires separation. Pass secrets explicitly by name when calling cross-org reusable workflows (`pamirascent/code-governance`). Never use unapproved third-party actions (`allowed_actions: selected` allows GitHub-owned + org-owned actions only).
+
 ## E2E runs
 
-E2E runs only by hand, during testing cycles and for E2E tickets (owner, 30 Nov 2026). Never per pull request, on `main`
-or on a schedule, in any repo or in the shared config. A new `schedule` trigger needs an owner decision;
-`check-workflow-cost` fails one that is not on its allowlist.
+E2E runs only by hand, during testing cycles and for E2E tickets (owner, 30 Nov 2026), or in the dedicated Tier 3
+`e2e-release-gate.yml` workflow (`workflow_dispatch`, release tags `v*` / `release/*`, and nightly `main` schedule,
+RRDPLAT-530). Never per pull request or on `push` to `main`, in any repo or in the shared config. A new `schedule`
+trigger needs an owner decision; `check-workflow-cost` fails one that is not on its allowlist.
 
 ## AI and cost
 
 - 2026-11-28: Optimise AI cost without lowering quality: the smallest model that does the job, scripts for waiting and
   log reading, one agent per job, push once after the full local check.
 - 2026-11-25: The product's own AI runs on AWS Bedrock, small model first.
+- 2026-12-12: **Tiered Gemini model routing & cost guardrails (`RRDPLAT-532`):** Never default to the highest model;
+  route by task tier (`gemini-decision-1` 0-output-token gate -> `gemini-3.1-flash-lite` / `gemini-3.5-flash-lite`
+  with `thinking_level: "minimal"` -> `gemini-4-hydrogen` default -> `gemini-4-neon` fast frontier ->
+  `gemini-4-carbon` escalated security/architecture only) using Interactions API string `thinking_level` (never
+  deprecated numeric `thinking_budget` or retired `1.5` / `2.0` / `2.5` / `argon` models), static prompt prefixes >= 4,096
+  tokens for Gemini 4 implicit caching, Files API URIs for multimodal inputs, and hard `BudgetConfig` /
+  `max_total_tokens` circuit breakers (`skills/buildproveship-agent-standards/references/ai-cost-and-model-routing.md`).
+- 2026-12-12: **UAT idle auto-stop & offline Terraform gates (`RRDPLAT-532`):** UAT compute enforces a 45-minute idle
+  auto-stop policy alongside the 80 instance-hours/month ceiling (`cloud-platform.md`), and Terraform checks run
+  strictly offline unless the owner approves an apply issue.
 
 ## Approvals
 

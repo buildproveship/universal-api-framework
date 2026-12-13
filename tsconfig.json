@@ -1,6 +1,7 @@
 {
   "extends": "@pamirascent/code-governance/tsconfig.json",
   "compilerOptions": {
+    "rewriteRelativeImportExtensions": true,
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2022"],
