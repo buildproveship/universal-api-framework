@@ -384,10 +384,15 @@ export async function startPlatformRuntime({
     return { baseUrl, evidence, close };
   } catch (error) {
     starting = false;
-    return failStartupWithSettlement(error, close, {
-      project,
-      owner,
-      creationOutcomeUncertain,
-    });
+    return failStartupWithSettlement(
+      error,
+      close,
+      {
+        project,
+        owner,
+        creationOutcomeUncertain,
+      },
+      () => rm(temporary, { recursive: true, force: true }),
+    );
   }
 }

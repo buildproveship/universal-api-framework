@@ -4,7 +4,7 @@ import {
   type RunSettingsSnapshot,
   type HttpMethod,
 } from "../run-settings/index.js";
-import { createRateLimiter } from "../run-lifecycle/rate-limit.js";
+import { admission } from "./admission.js";
 
 // This transport handles only approved loopback reads. Hosted adapters must provide separate DNS pinning.
 export function localClient<Paths extends object>(
@@ -22,12 +22,10 @@ export function localClient<Paths extends object>(
     !pinned.destinations.some((d) => d.origin === origin)
   )
     throw new Error("Unapproved local origin");
-  const { maxConcurrency } = pinned.limits;
-  if (!Number.isSafeInteger(maxConcurrency) || maxConcurrency < 1)
-    throw new RangeError("Invalid concurrency");
-  let active = 0;
-  const queue: (() => void)[] = [];
-  const limiter = createRateLimiter(pinned.limits.maxRequestsPerSecond);
+  const limits = admission(
+    pinned.limits.maxConcurrency,
+    pinned.limits.maxRequestsPerSecond,
+  );
   const client = createClient<Paths>({
     baseUrl: origin,
     fetch: async (request) => {
@@ -41,11 +39,7 @@ export function localClient<Paths extends object>(
         }).allowed
       )
         throw new Error("Request refused");
-      const signal = AbortSignal.any([
-        request.signal,
-        AbortSignal.timeout(Math.min(pinned.limits.timeoutMs, 30000)),
-      ]);
-      await limiter.acquire();
+      const signal = request.signal;
       signal.throwIfAborted();
       return fetch(target, {
         method: request.method,
@@ -70,16 +64,19 @@ export function localClient<Paths extends object>(
     )
       throw new Error("Header and cookie parameters are unsupported");
 
-    if (active >= maxConcurrency) {
-      if (queue.length >= 256) throw new Error("Request queue full");
-      await new Promise<void>((resolve) => queue.push(resolve));
-    } else active++;
+    const deadline = AbortSignal.timeout(
+      Math.min(pinned.limits.timeoutMs, 30000),
+    );
+    const signal = option?.signal
+      ? AbortSignal.any([option.signal, deadline])
+      : deadline;
+    await limits.acquire(signal);
     try {
-      return await client.GET(path, ...options);
+      signal.throwIfAborted();
+      const init = [{ ...option, signal }] as typeof options;
+      return await client.GET(path, ...init);
     } finally {
-      const next = queue.shift();
-      if (next) next();
-      else active--;
+      limits.release();
     }
   };
   return { GET };

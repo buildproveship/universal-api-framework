@@ -90,3 +90,24 @@ test("ownership-cleared cleanup addresses only the specified resource kind and i
   assert.match(requests[2] ?? "", /^DELETE .*\/networks\/net/);
   assert.match(requests[3] ?? "", /^DELETE .*\/volumes\/data/);
 });
+
+test("failed startup removes temporary data even when settlement cannot be verified", async () => {
+  const { failStartupWithSettlement } =
+    await import("../../performance/platform-cleanup.ts");
+  const { settlementOf } = await import("../../performance/settlement.ts");
+  const { existsSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "cleanup-"));
+  await assert.rejects(
+    failStartupWithSettlement(
+      new Error("startup"),
+      () => Promise.reject(new Error("not settled")),
+      { creationOutcomeUncertain: true },
+      () => {
+        rmSync(root, { recursive: true, force: true });
+        return Promise.resolve();
+      },
+    ),
+    (error: unknown) => settlementOf(error)?.creationOutcomeUncertain === true,
+  );
+  assert.equal(existsSync(root), false);
+});

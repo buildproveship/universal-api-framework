@@ -32,6 +32,7 @@ interface Ports {
 export function createMonitor(input: Plan, ports: Ports) {
   const plan = Object.freeze(config.parse(input));
   const history: Occurrence[] = [];
+  const pending: { event: "incident" | "recovery"; slot: number }[] = [];
   let active: AbortController | undefined,
     last = -1,
     paused = true,
@@ -107,14 +108,26 @@ export function createMonitor(input: Plan, ports: Ports) {
             : undefined;
         if (event) {
           incident = event === "incident";
+          // Coalesce repeated outage cycles during an outage of the delivery port.
+          if (pending.length < 2) pending.push({ event, slot });
+          else pending.pop();
+        }
+        while (pending.length && !controller.signal.aborted) {
+          const notification = pending[0];
+          if (!notification) break;
           row.delivery = "failed";
           try {
             if (ports.canNotify(plan.destination)) {
-              await ports.send(plan.destination, event, slot);
+              await ports.send(
+                plan.destination,
+                notification.event,
+                notification.slot,
+              );
+              pending.shift();
               row.delivery = "delivered";
-            }
+            } else break;
           } catch {
-            row.delivery = "failed";
+            break;
           }
         }
         return append(row);

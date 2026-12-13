@@ -68,6 +68,21 @@ test("shared helper uses only approved numeric loopback reads", async (t) => {
   );
   await Promise.all([limited.GET("/health"), limited.GET("/health")]);
   assert.equal(peak, 1);
+  const first = limited.GET("/health");
+  const controller = new AbortController();
+  const queued = limited.GET("/health", { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(queued, /cancelled/);
+  await first;
+  const slow = localClient<paths>(
+    {
+      ...settings,
+      limits: { ...settings.limits, maxRequestsPerSecond: 1, timeoutMs: 100 },
+    },
+    api.origin,
+  );
+  await slow.GET("/health");
+  await assert.rejects(slow.GET("/health"), /timed out/);
 });
 test("incompatible, incomplete and failing performance samples never pass", () => {
   const sample = {

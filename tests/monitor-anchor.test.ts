@@ -24,7 +24,7 @@ test("deduplicates incidents and retries, preserves delivery failures and approv
     run: () => Promise.resolve(passing ? "pass" : "fail"),
     send: (_d, event) => {
       sent.push(event);
-      return event === "incident"
+      return sent.length === 1
         ? Promise.reject(new Error())
         : Promise.resolve();
     },
@@ -39,7 +39,7 @@ test("deduplicates incidents and retries, preserves delivery failures and approv
   assert.equal((await tick(4))?.delivery, "delivered");
   allowed = false;
   assert.equal((await tick(6))?.status, "blocked");
-  assert.deepEqual(sent, ["incident", "recovery"]);
+  assert.deepEqual(sent, ["incident", "incident", "recovery"]);
   assert.deepEqual(
     monitor.history().map((o) => o.status),
     ["fail", "fail", "fail", "pass", "unknown", "blocked"],
@@ -88,4 +88,33 @@ test("schema inference never saves values and later edits cannot change earlier 
   assert.equal(history.check(one, { ...sample.body, extra: 1 }).passed, false);
   assert.throws(() => inferAnchor({ ...sample, approved: false }));
   assert.throws(() => inferAnchor({ ...sample, body: { token: "hidden" } }));
+});
+
+test("delayed incident and recovery retain original occurrence IDs and delivery order", async () => {
+  const events: string[] = [];
+  let available = false,
+    healthy = false;
+  const monitor = createMonitor(
+    { ...plan, threshold: 1 },
+    {
+      permitted: () => true,
+      canNotify: () => available,
+      run: () => Promise.resolve(healthy ? "pass" : "fail"),
+      send: (_destination, event, slot) => {
+        events.push(event + String(slot));
+        return events.length === 2
+          ? Promise.reject(new Error())
+          : Promise.resolve();
+      },
+    },
+  );
+  monitor.enable();
+  await monitor.tick(0);
+  healthy = true;
+  await monitor.tick(300000);
+  assert.deepEqual(events, []);
+  available = true;
+  await monitor.tick(600000);
+  await monitor.tick(900000);
+  assert.deepEqual(events, ["incident0", "recovery1", "recovery1"]);
 });

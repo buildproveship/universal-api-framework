@@ -178,6 +178,7 @@ export async function failStartupWithSettlement(
     owner?: string;
     creationOutcomeUncertain?: boolean;
   },
+  removeTemporary?: () => Promise<void>,
 ): Promise<never> {
   let result: Partial<Settlement> | undefined, cleanupError: unknown;
   try {
@@ -185,6 +186,19 @@ export async function failStartupWithSettlement(
   } catch (failure) {
     cleanupError = failure;
     result = settlementOf(failure);
+  }
+  if (removeTemporary) {
+    try {
+      await removeTemporary();
+    } catch {
+      cleanupError = new AggregateError(
+        [
+          ...(cleanupError ? [cleanupError] : []),
+          new Error("Runtime temporary directory removal failed"),
+        ],
+        "Incomplete startup cleanup",
+      );
+    }
   }
   const input: Partial<Settlement> = result ?? {};
   const identifier = (value: unknown) =>
