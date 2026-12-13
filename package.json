@@ -1,6 +1,6 @@
 {
   "name": "@buildproveship/api-framework",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "API testing helpers and local API smoke scaffold for BuildProveShip test frameworks",
   "type": "module",
   "packageManager": "pnpm@12.28.0",
