@@ -1,4 +1,4 @@
-import createClient from "openapi-fetch";
+import createClient, { type Client } from "openapi-fetch";
 import {
   approveRequest,
   type RunSettingsSnapshot,
@@ -10,7 +10,7 @@ import { admission } from "./admission.js";
 export function localClient<Paths extends object>(
   snapshot: RunSettingsSnapshot,
   origin: string,
-) {
+): Pick<Client<Paths>, "GET"> {
   const pinned = structuredClone(snapshot);
   const url = new URL(origin);
   if (

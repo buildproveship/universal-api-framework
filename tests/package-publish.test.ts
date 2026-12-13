@@ -1,10 +1,10 @@
 // Test classification: contract
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Checks the published package shape (scoped name, GitHub Packages registry, packed files cover every export and leave tests out) with npm pack --dry-run; it publishes nothing.
+// Scope: Checks package shape with a dry run and compiles a strict consumer of the emitted client. Publishes nothing.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -51,6 +51,46 @@ describe("published package shape", () => {
     assert.equal(
       packageJson.publishConfig?.registry,
       "https://npm.pkg.github.com",
+    );
+  });
+
+  it("typechecks the emitted client declaration for strict consumers", (t) => {
+    const dir = mkdtempSync(join(root, ".consumer-"));
+    t.after(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const fixture = join(dir, "consumer.mts");
+    writeFileSync(
+      fixture,
+      `import type { localClient } from "@buildproveship/api-framework/client/v1";
+import type { paths } from "../dist/src/generated/synthetic-api/index.js";
+
+declare const client: ReturnType<typeof localClient<paths>>;
+await client.GET("/health");
+// @ts-expect-error -- reason: contract guard against exposing write methods
+await client.POST("/health");
+// @ts-expect-error -- reason: contract guard against accepting unknown paths
+await client.GET("/unknown-route");
+// @ts-expect-error -- reason: contract guard against an unsupported export
+import "@buildproveship/api-framework/client/v2";
+`,
+    );
+    execFileSync(
+      process.execPath,
+      [
+        join(root, "node_modules/typescript/bin/tsc"),
+        "--noEmit",
+        "--strict",
+        "--module",
+        "nodenext",
+        "--target",
+        "es2023",
+        "--types",
+        "node",
+        "--noUncheckedSideEffectImports",
+        fixture,
+      ],
+      { cwd: root, stdio: "inherit" },
     );
   });
 
