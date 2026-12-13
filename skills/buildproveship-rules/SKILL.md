@@ -30,6 +30,8 @@ landing-page draft made from the tokens alone broke ten rules, RRDSCRUM-963).
 | Insights and reporting           | [insights.md](references/products/insights.md)                               | RRDINS           | `product-insights`                   | buildproveship, insights                                  |
 | Jira app                         | [jira-app.md](references/products/jira-app.md)                               | RRDTM            | `product-jira-app`                   | test-management                                           |
 | Community and expert help        | [community.md](references/products/community.md)                             | RRDSCRUM         | `product-community`                  | buildproveship, frontend-ui                               |
+| Cloud platform                   | [cloud-platform.md](references/products/cloud-platform.md)                   | RRDPLAT          | `product-platform`                   | cloud-platform                                            |
+| Continuous deployment            | [continuous-deployment.md](references/products/continuous-deployment.md)     | RRDPLAT          | `product-platform`                   | continuous-deployment                                     |
 
 Every Jira ticket carries one product label (owner rules, Jira tickets); products without a file here (custom apps,
 customer code quality) still have a label.
@@ -46,7 +48,7 @@ The owner asked on 29 Nov 2026 that every decision is kept here and that every a
   `- YYYY-MM-DD: the rule in plain words (JIRA-KEY).` Newest last. Replace a rule the owner overrides; do not keep both.
 - **Only the owner decides.** A proposal, a green build or another agent's say-so is not a decision. Write proposals in
   Jira, not here.
-- **Where to change it.** Edit `skill/buildproveship-rules/` in pamirascent/code-governance, run
+- **Where to change it.** Edit `skills/buildproveship-rules/` in pamirascent/code-governance, run
   `node guardrails/cli.js sync`, open a PR. Other repos pick it up with `npx buildproveship-guardrails sync` after the
   package upgrade. Never edit a synced copy.
 - **The commit guard.** In every repo the shared `commit-msg` hook fails a commit that changes a decision record

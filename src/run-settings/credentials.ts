@@ -12,7 +12,10 @@ export function resolveCredentials(
   snapshot: RunSettingsSnapshot,
   env: Readonly<Record<string, string | undefined>>,
 ): CredentialResult {
-  const values: Record<string, string> = {};
+  const values: Record<string, string> = Object.create(null) as Record<
+    string,
+    string
+  >;
   const problems: Problem[] = [];
   for (const ref of snapshot.credentialRefs) {
     const value = env[ref.source.variable];

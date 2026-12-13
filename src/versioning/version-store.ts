@@ -48,10 +48,10 @@ interface StoredVersion {
   readonly problems: readonly InventoryProblem[];
 }
 
-const parserVersion = `swagger-parser@${
+const parserVersion = `json-schema-ref-parser@${
   (
     createRequire(import.meta.url)(
-      "@apidevtools/swagger-parser/package.json",
+      "@apidevtools/json-schema-ref-parser/package.json",
     ) as { version: string }
   ).version
 }`;

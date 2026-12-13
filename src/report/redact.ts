@@ -1,3 +1,5 @@
+import { looksSecret, sensitiveKey } from "../redaction.js";
+
 // Allowlist redaction applied before anything is persisted or shown (RRDAPI-4). Headers and body fields keep their
 // values only when explicitly allowed; query values and URL credentials are always removed; a body is withheld
 // whole, and the report says so, when it is not plain JSON or an allowed value still looks like a secret.
@@ -11,15 +13,9 @@ const SAFE_HEADERS = new Set([
   "etag",
   "x-request-id",
 ]);
-// Provider key prefixes, bearer values, JWTs, cloud access keys, private key blocks and long opaque tokens.
-const SECRET_LIKE =
-  /sk_(?:live|test)_|bearer\s+\S+|eyJ[\w-]{10,}\.|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|[\w-]{32,}/i;
-
 export type RedactedBody =
   | { readonly status: "redacted"; readonly body: Record<string, unknown> }
   | { readonly status: "withheld"; readonly reason: string };
-
-export const looksSecret = (text: string): boolean => SECRET_LIKE.test(text);
 
 export function redactHeaders(
   headers: Readonly<Record<string, string>>,
@@ -27,7 +23,10 @@ export function redactHeaders(
   return Object.fromEntries(
     Object.entries(headers).map(([name, value]) => {
       const key = name.toLowerCase();
-      return [key, SAFE_HEADERS.has(key) ? value : REDACTED];
+      return [
+        key,
+        SAFE_HEADERS.has(key) && !looksSecret(value) ? value : REDACTED,
+      ];
     }),
   );
 }
@@ -58,7 +57,7 @@ export function redactBody(
   }
   const body: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(parsed)) {
-    if (!allowedFields.includes(key)) {
+    if (sensitiveKey(key) || !allowedFields.includes(key)) {
       body[key] = REDACTED;
       continue;
     }

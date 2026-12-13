@@ -13,3 +13,5 @@ skills
 *.md
 performance/*
 !performance/loopback.ts
+.env.*
+.sdk-export-tmp

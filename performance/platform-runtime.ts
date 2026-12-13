@@ -1,629 +1,47 @@
 import {
-  execFile,
-  type ExecFileOptionsWithStringEncoding,
-} from "node:child_process";
-import { promisify } from "node:util";
-import { setTimeout as pause } from "node:timers/promises";
-import {
   readFile,
   writeFile,
   mkdtemp,
   rm,
   realpath,
   lstat,
-  readdir,
 } from "node:fs/promises";
-import { tmpdir, homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve, isAbsolute } from "node:path";
-import { createHash, randomUUID } from "node:crypto";
-const execute = promisify(execFile);
-
-interface RuntimeConfig {
-  revision: string;
-  tree: string;
-  lockSha256: string;
-  wiremockImage: string;
-  startupSeconds: number;
-  lifetimeSeconds: number;
-}
-type Labels = Record<string, string>;
-/** Fields this module reads from untrusted `docker inspect` output. */
-export interface DockerResource {
-  Id?: string;
-  Name?: string;
-  Labels?: Labels;
-  Config?: { Labels?: Labels };
-}
-interface PortBinding {
-  HostIp: string;
-  HostPort: string;
-}
-interface DockerContainer extends DockerResource {
-  Id: string;
-  Image: string;
-  Config: { Labels: Labels };
-  State: { Running: boolean; ExitCode: number };
-  NetworkSettings: {
-    Ports?: Record<string, PortBinding[] | null>;
-    Networks: Record<string, unknown>;
-  };
-  HostConfig: { NetworkMode: string };
-  Mounts: { Destination: string; Source: string; RW?: boolean }[];
-}
-interface DockerNetwork extends DockerResource {
-  Name: string;
-  Labels: Labels;
-  Internal: boolean;
-  Driver: string;
-}
-interface OwnedResources {
-  container: DockerContainer[];
-  network: DockerNetwork[];
-  volume: DockerResource[];
-}
-type ResourceKind = keyof OwnedResources;
-const RESOURCE_KINDS: readonly ResourceKind[] = [
-  "container",
-  "network",
-  "volume",
-];
-/** Fields this module reads from untrusted `docker compose config --format json` output. */
-interface ComposeService {
-  labels?: Labels;
-  pull_policy?: string;
-  image?: string;
-  read_only?: boolean;
-  privileged?: boolean;
-  build?: unknown;
-  devices?: unknown[];
-  cap_add?: unknown[];
-  cap_drop?: string[];
-  security_opt?: string[];
-  env_file?: unknown;
-  secrets?: unknown[];
-  external_links?: unknown[];
-  environment?: Record<string, string>;
-  network_mode?: string;
-  networks?: Record<string, unknown>;
-  ports?: { host_ip?: string; published?: string | number; target?: number }[];
-  volumes?: {
-    type?: string;
-    source?: string;
-    target?: string;
-    read_only?: boolean;
-  }[];
-}
-export interface ComposeModel {
-  services?: Record<string, ComposeService>;
-  networks?: Record<
-    string,
-    { labels?: Labels; external?: boolean; internal?: boolean }
-  >;
-  volumes?: Record<string, { labels?: Labels; external?: boolean }>;
-}
+import { randomUUID } from "node:crypto";
+import {
+  check,
+  assertOwned,
+  assertImageId,
+  assertLocalContext,
+  runtimeConfig,
+  makeOverlay,
+  validateModel,
+  PROJECT,
+  RESOURCE_KINDS,
+  type DockerContainer,
+  type OwnedResources,
+  type Labels,
+  type DockerResource,
+  type ComposeModel,
+} from "./platform-model.ts";
+import {
+  childEnvironment,
+  executable,
+  verifySource,
+} from "./platform-source.ts";
+import {
+  cleanupOwnedResources,
+  failStartupWithSettlement,
+} from "./platform-cleanup.ts";
+import { settlementOf, withSettlement, type Settlement } from "./settlement.ts";
+import { inspectCommand, startCompose, dispose } from "./platform-engine.ts";
+export * from "./platform-model.ts";
+export * from "./platform-cleanup.ts";
 type DockerRun = (args: string[], timeout?: number) => Promise<string>;
 type DockerJson = <T = unknown>(args: string[]) => Promise<T>;
-import {
-  settlementOf,
-  withSettlement,
-  type CleanupFailure,
-  type Settlement,
-} from "./settlement.ts";
-export type { Settlement, SettlementError } from "./settlement.ts";
-
-export const runtimeConfig: Readonly<RuntimeConfig> = Object.freeze(
-  JSON.parse(
-    await readFile(
-      new URL("./config/platform-runtime.json", import.meta.url),
-      "utf8",
-    ),
-  ) as RuntimeConfig,
-);
-const OWNER = "releaseready.performance.owner";
-const PROJECT = "com.docker.compose.project";
-function check(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-const sha256 = (bytes: Buffer) =>
-  createHash("sha256").update(bytes).digest("hex");
-check(
-  Number.isInteger(runtimeConfig.startupSeconds) &&
-    runtimeConfig.startupSeconds > 0 &&
-    runtimeConfig.startupSeconds <= 120,
-  "Invalid startup bound",
-);
-check(
-  Number.isInteger(runtimeConfig.lifetimeSeconds) &&
-    runtimeConfig.lifetimeSeconds > runtimeConfig.startupSeconds &&
-    runtimeConfig.lifetimeSeconds <= 600,
-  "Invalid lifetime bound",
-);
-const same = (a: object, b: object) =>
-  JSON.stringify(Object.entries(a).sort()) ===
-  JSON.stringify(Object.entries(b).sort());
-export function assertImageId(image: unknown): asserts image is string {
-  check(
-    typeof image === "string" && /^sha256:[a-f0-9]{64}$/.test(image),
-    "An immutable local image ID is required",
-  );
-}
-export function assertLocalContext(
-  context: { Endpoints?: { docker?: { Host?: unknown } } } | undefined,
-): string {
-  const host = context?.Endpoints?.docker?.Host;
-  check(
-    typeof host === "string" &&
-      host.startsWith("unix:///") &&
-      !host.includes("\n"),
-    "Only a local Unix Docker context is permitted",
-  );
-  return host;
-}
-export function assertOwned(
-  resource: DockerResource | undefined,
-  project: string,
-  owner: string,
-): void {
-  const labels = resource?.Config?.Labels ?? resource?.Labels ?? {};
-  check(
-    labels[OWNER] === owner && labels[PROJECT] === project,
-    "Refusing a foreign Docker resource",
-  );
-}
-export function makeOverlay(owner: string): string {
-  check(/^[a-zA-Z0-9-]+$/.test(owner), "Invalid owner");
-  const labels = `labels: { ${OWNER}: ${owner} }`;
-  return `services:\n  gateway:\n    ${labels}\n  ingress:\n    ${labels}\n    ports: !override ["127.0.0.1:0:33336"]\n  wiremock:\n    ${labels}\n  central:\n    ${labels}\n    environment: !override\n      NODE_ENV: development\n      RR_ENVIRONMENT: dev\n      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright\nnetworks:\n  dev:\n    ${labels}\n  ingress:\n    ${labels}\nvolumes:\n  data:\n    ${labels}\n`;
-}
-export function validateModel(
-  model: ComposeModel,
-  {
-    image,
-    owner,
-    platformRoot,
-  }: { image: string; owner: string; platformRoot: string },
-): void {
-  const services = model.services ?? {};
-  const networks = model.networks ?? {};
-  const volumes = model.volumes ?? {};
-  check(
-    Object.keys(services).sort().join(",") ===
-      "central,gateway,ingress,wiremock",
-    "Unexpected services",
-  );
-  check(
-    Object.keys(networks).sort().join(",") === "dev,ingress" &&
-      Object.keys(volumes).join(",") === "data",
-    "Unexpected resources",
-  );
-  for (const [name, service] of Object.entries(services)) {
-    check(
-      service.labels?.[OWNER] === owner && service.pull_policy === "never",
-      "Unowned service or image pull",
-    );
-    check(
-      service.image ===
-        (name === "wiremock" ? runtimeConfig.wiremockImage : image),
-      "Unexpected image",
-    );
-    check(
-      service.read_only &&
-        !service.privileged &&
-        !service.build &&
-        !service.devices?.length &&
-        !service.cap_add?.length &&
-        service.cap_drop?.includes("ALL") &&
-        service.security_opt?.includes("no-new-privileges:true"),
-      "Unsafe service privileges",
-    );
-    check(
-      !service.env_file &&
-        !service.secrets?.length &&
-        !service.external_links?.length,
-      "Unexpected external configuration",
-    );
-    if (name !== "central")
-      check(
-        !Object.keys(service.environment ?? {}).length,
-        "Unexpected service environment",
-      );
-    if (name !== "ingress")
-      check(!service.ports?.length, "Unexpected host publication");
-    if (["central", "wiremock"].includes(name))
-      check(
-        service.network_mode === "service:gateway" && !service.networks,
-        "App namespace is not private",
-      );
-    else
-      check(
-        !service.network_mode &&
-          Object.keys(service.networks ?? {})
-            .sort()
-            .join(",") === (name === "gateway" ? "dev" : "dev,ingress"),
-        "Unexpected service networks",
-      );
-    if (["gateway", "ingress"].includes(name))
-      check(!service.volumes?.length, "Unexpected bind mounts");
-  }
-  const { ingress, central, wiremock } = services;
-  check(ingress && central && wiremock && networks.dev, "Unexpected services");
-  const ports = ingress.ports;
-  check(
-    ports?.length === 1 &&
-      ports[0]?.host_ip === "127.0.0.1" &&
-      String(ports[0].published) === "0" &&
-      ports[0].target === 33336,
-    "Publication must use a random loopback port",
-  );
-  check(
-    same(central.environment ?? {}, {
-      NODE_ENV: "development",
-      RR_ENVIRONMENT: "dev",
-      PLAYWRIGHT_BROWSERS_PATH: "/ms-playwright",
-    }),
-    "Central environment was not replaced",
-  );
-  const mounts = wiremock.volumes;
-  check(
-    mounts?.length === 1 &&
-      mounts[0]?.type === "bind" &&
-      mounts[0].source === join(platformRoot, "ops/dev/wiremock/mappings") &&
-      mounts[0].target === "/home/wiremock/mappings" &&
-      mounts[0].read_only,
-    "Unexpected mapping mount",
-  );
-  const data = central.volumes;
-  check(
-    data?.length === 2 &&
-      data.some(
-        (v) =>
-          v.type === "volume" && v.source === "data" && v.target === "/data",
-      ) &&
-      data.some(
-        (v) =>
-          v.type === "bind" &&
-          v.source === "/dev/null" &&
-          v.target === "/etc/code-quality/config.json" &&
-          v.read_only,
-      ),
-    "Unexpected data mount",
-  );
-  for (const resource of [
-    ...Object.values(networks),
-    ...Object.values(volumes),
-  ])
-    check(
-      resource.labels?.[OWNER] === owner && !resource.external,
-      "Foreign resource reference",
-    );
-  check(networks.dev.internal === true, "Dev network must be internal");
-}
-
-/** No inherited proxy, Compose overrides, token, or application environment. */
-function childEnvironment(image: string): NodeJS.ProcessEnv {
-  return {
-    PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-    HOME: homedir(),
-    LANG: "C",
-    RR_DEV_IMAGE: image,
-    DOCKER_CLI_HINTS: "false",
-  };
-}
-async function executable(name: string): Promise<string> {
-  for (const directory of ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]) {
-    try {
-      const path = await realpath(join(directory, name));
-      if ((await lstat(path)).isFile()) return path;
-    } catch {
-      /* try next trusted location */
-    }
-  }
-  throw new Error(`Required executable unavailable: ${name}`);
-}
-async function verifySource(
-  root: string,
-  git: string,
-  env: NodeJS.ProcessEnv,
-): Promise<{ path: string; sha256: string }[]> {
-  const run = async (args: string[]) =>
-    (
-      await execute(git, ["-C", root, ...args], {
-        env,
-        timeout: 15000,
-        maxBuffer: 8 * 1024 * 1024,
-        encoding: "buffer",
-      })
-    ).stdout;
-  check(
-    (await run(["rev-parse", "HEAD"])).toString().trim() ===
-      runtimeConfig.revision,
-    "Platform revision mismatch",
-  );
-  check(
-    (await run(["rev-parse", "HEAD^{tree}"])).toString().trim() ===
-      runtimeConfig.tree,
-    "Platform tree mismatch",
-  );
-  check(
-    !(await run(["status", "--porcelain", "--untracked-files=all"])).length,
-    "Platform source must be clean",
-  );
-  check(
-    sha256(await readFile(join(root, "package-lock.json"))) ===
-      runtimeConfig.lockSha256,
-    "Platform lock mismatch",
-  );
-  const files = (
-    await run([
-      "ls-files",
-      "-z",
-      "ops/dev/compose.yaml",
-      "ops/dev/wiremock/mappings",
-    ])
-  )
-    .toString()
-    .split("\0")
-    .filter(Boolean);
-  check(files.length > 1, "Missing committed mappings");
-  const identities = [];
-  for (const path of files) {
-    const full = join(root, path);
-    check(
-      (await lstat(full)).isFile() && (await realpath(full)) === full,
-      "Mapping or compose path is not a regular canonical file",
-    );
-    const bytes = await readFile(full);
-    check(
-      bytes.equals(await run(["show", `${runtimeConfig.revision}:${path}`])),
-      "Platform mapping or compose differs from committed blob",
-    );
-    identities.push({ path, sha256: sha256(bytes) });
-  }
-  const directory = join(root, "ops/dev/wiremock/mappings");
-  check(
-    (await readdir(directory)).length === files.length - 1,
-    "Unexpected mapping files",
-  );
-  return identities;
-}
-
-/** Verify ownership before deleting anything, and recheck each resource immediately before removal. */
-/** The container fields cleanup reads: ownership labels, the service label and the stop state. */
-interface CleanupContainer extends DockerResource {
-  Id: string;
-  Config: { Labels: Labels };
-  State?: { Running: boolean; ExitCode?: number };
-}
-interface CleanupInventory {
-  container: CleanupContainer[];
-  network: DockerResource[];
-  volume: DockerResource[];
-}
-export interface CleanupOptions {
-  resources: () => Promise<CleanupInventory>;
-  json: (args: string[]) => Promise<unknown[]>;
-  run: (args: string[], timeout?: number) => Promise<unknown>;
-  project: string;
-  owner: string;
-  requireGraceful?: boolean;
-  readStopState?: (id: string) => Promise<unknown>;
-  creationOutcomeUncertain?: boolean;
-  settleDelay?: () => Promise<unknown>;
-}
-export async function cleanupOwnedResources({
-  resources,
-  json,
-  run,
-  project,
-  owner,
-  requireGraceful = false,
-  readStopState,
-  creationOutcomeUncertain = false,
-  settleDelay = () => pause(250),
-}: CleanupOptions): Promise<Settlement> {
-  const deadline = Date.now() + 180000;
-  const failures: CleanupFailure[] = [];
-  let gracefulStopVerified = false;
-  const attempt = async <T>(
-    operation: string,
-    action: () => Promise<T>,
-  ): Promise<T | undefined> => {
-    if (Date.now() >= deadline) {
-      failures.push({ operation, reason: "cleanup deadline exceeded" });
-      return undefined;
-    }
-    try {
-      return await action();
-    } catch {
-      failures.push({
-        operation,
-        reason: "operation failed or ownership could not be verified",
-      });
-      return undefined;
-    }
-  };
-  const validateAll = (found: CleanupInventory) => {
-    for (const kind of RESOURCE_KINDS)
-      for (const resource of found[kind]) assertOwned(resource, project, owner);
-    return found;
-  };
-  let owned = validateAll(await resources());
-  const central = owned.container.find(
-    (c) => c.Config.Labels["com.docker.compose.service"] === "central",
-  );
-  if (central) {
-    const verified = await attempt("graceful central stop", async () => {
-      assertOwned(
-        (await json(["container", "inspect", central.Id]))[0] as
-          CleanupContainer | undefined,
-        project,
-        owner,
-      );
-      await run(["container", "stop", "--time", "45", central.Id], 55000);
-      const stopped = (await json(["container", "inspect", central.Id]))[0] as
-        CleanupContainer | undefined;
-      assertOwned(stopped, project, owner);
-      check(stopped?.State && !stopped.State.Running, "Central did not stop");
-      return (
-        requireGraceful &&
-        stopped.State.ExitCode === 0 &&
-        (await readStopState?.(central.Id)) === "stopped"
-      );
-    });
-    gracefulStopVerified = verified === true;
-  }
-  // Every removal is independently re-inspected. A failed stop never prevents
-  // disposing other owned resources, and forced cleanup cannot prove gracefulness.
-  let stableEmptyObservations = 0;
-  for (let pass = 0; pass < 5 && Date.now() < deadline; pass++) {
-    for (const kind of RESOURCE_KINDS) {
-      for (const resource of owned[kind]) {
-        const id = resource.Id ?? resource.Name;
-        if (id === undefined) {
-          failures.push({
-            operation: `${kind} removal`,
-            reason: "operation failed or ownership could not be verified",
-          });
-          continue;
-        }
-        await attempt(`${kind} removal`, async () => {
-          assertOwned(
-            (await json([kind, "inspect", id]))[0] as
-              DockerResource | undefined,
-            project,
-            owner,
-          );
-          await run(
-            kind === "container" ? [kind, "rm", "-f", id] : [kind, "rm", id],
-          );
-        });
-      }
-    }
-    const next = await attempt("resource settlement inspection", async () =>
-      validateAll(await resources()),
-    );
-    if (next) owned = next;
-    stableEmptyObservations =
-      next && RESOURCE_KINDS.every((kind) => !next[kind].length)
-        ? stableEmptyObservations + 1
-        : 0;
-    if (stableEmptyObservations >= 3 && !creationOutcomeUncertain) {
-      return {
-        settled: true,
-        gracefulStopVerified,
-        project,
-        cleanupFailures: failures,
-        remainingOwnedResources: [],
-        creationOutcomeUncertain: false,
-      };
-    }
-    await settleDelay();
-  }
-  const remainingOwnedResources = RESOURCE_KINDS.flatMap((kind) =>
-    owned[kind].map((resource: DockerResource) => ({
-      kind,
-      id: resource.Id ?? resource.Name,
-    })),
-  );
-  const error = new AggregateError(
-    failures.map(
-      (failure) => new Error(`${failure.operation}: ${failure.reason}`),
-    ),
-    "Bounded cleanup could not verify resource settlement",
-  );
-  throw withSettlement(error, {
-    settled: false,
-    gracefulStopVerified,
-    project,
-    cleanupFailures: failures,
-    remainingOwnedResources,
-    remainingResourcesMayBeStale: true,
-    creationOutcomeUncertain,
-    stableEmptyObservations,
-  });
-}
-
-/** Preserve cleanup evidence when startup fails before returning a runtime handle. */
-export async function failStartupWithSettlement(
-  error: unknown,
-  close: () => Promise<Partial<Settlement> | undefined>,
-  fallback: {
-    project?: string;
-    owner?: string;
-    creationOutcomeUncertain?: boolean;
-  },
-): Promise<never> {
-  let result: Partial<Settlement> | undefined, cleanupError: unknown;
-  try {
-    result = await close();
-  } catch (failure) {
-    cleanupError = failure;
-    result = settlementOf(failure);
-  }
-  const input: Partial<Settlement> = result ?? {};
-  const identifier = (value: unknown) =>
-    typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(value)
-      ? value
-      : undefined;
-  const settlement: Settlement = {
-    settled: input.settled === true,
-    gracefulStopVerified: input.gracefulStopVerified === true,
-    project: identifier(input.project) ?? identifier(fallback.project),
-    owner: identifier(fallback.owner),
-    creationOutcomeUncertain:
-      input.creationOutcomeUncertain === true ||
-      fallback.creationOutcomeUncertain === true,
-    remainingOwnedResources: Array.isArray(input.remainingOwnedResources)
-      ? input.remainingOwnedResources
-          .filter(
-            (r) =>
-              ["container", "network", "volume"].includes(r.kind) &&
-              identifier(r.id),
-          )
-          .map((r) => ({ kind: r.kind, id: r.id }))
-      : [],
-    remainingResourcesMayBeStale:
-      !result || input.remainingResourcesMayBeStale === true,
-    remainingResourcesKnown:
-      !!result && Array.isArray(input.remainingOwnedResources),
-  };
-  const observations = input.stableEmptyObservations;
-  if (typeof observations === "number" && Number.isInteger(observations))
-    settlement.stableEmptyObservations = observations;
-  if (Array.isArray(input.cleanupFailures))
-    settlement.cleanupFailureCount = input.cleanupFailures.length;
-  if (cleanupError) {
-    throw withSettlement(
-      new AggregateError(
-        [error, cleanupError],
-        "Runtime failed and cleanup could not be verified",
-      ),
-      settlement,
-    );
-  }
-  throw withSettlement(
-    error instanceof Error ? error : new Error("Runtime startup failed"),
-    settlement,
-  );
-}
-
-export interface PlatformRuntime {
-  baseUrl: string;
-  evidence: () => Promise<PlatformEvidence>;
-  close: () => Promise<Settlement>;
-}
-interface PlatformEvidence {
-  project: string;
-  baseUrl: string;
-  image: string;
-  wiremockImage: string;
-  wiremockImageId: string;
-  source: { revision: string; tree: string; lockSha256: string };
-  mappings: { path: string; sha256: string }[];
-  noDefaultRoute: boolean;
-  matchedLoginRequests: number;
-  unmatchedRequests: number;
-}
+import type { PlatformRuntime, PlatformEvidence } from "./platform-evidence.ts";
+export type { PlatformRuntime } from "./platform-evidence.ts";
 export async function startPlatformRuntime({
   platformRoot,
   image,
@@ -647,64 +65,8 @@ export async function startPlatformRuntime({
   ]);
   let cleanupDeadline: number | undefined,
     creationOutcomeUncertain = false;
-  const raw = async (args: string[], timeout = 20000): Promise<string> => {
-    if (cleanupDeadline !== undefined) {
-      check(Date.now() < cleanupDeadline, "Cleanup deadline exceeded");
-      timeout = Math.min(timeout, Math.max(1, cleanupDeadline - Date.now()));
-    }
-    try {
-      return await new Promise<string>((resolveOutput, reject) => {
-        let timedOut = false,
-          groupKillSent = false;
-        // execFile passes options through to spawn, so `detached` takes effect even
-        // though @types/node omits it from ExecFileOptions.
-        const options: ExecFileOptionsWithStringEncoding & {
-          detached: boolean;
-        } = {
-          env,
-          detached: true,
-          maxBuffer: 4 * 1024 * 1024,
-          encoding: "utf8",
-        };
-        const child = execFile(docker, args, options, (error, stdout) => {
-          clearTimeout(timeoutHandle);
-          if (error || timedOut) {
-            if (error?.killed || error?.signal) {
-              if (args.includes("compose") && args.includes("up"))
-                creationOutcomeUncertain = true;
-              if (child.pid && !groupKillSent) {
-                groupKillSent = true;
-                try {
-                  process.kill(-child.pid, "SIGKILL");
-                } catch {
-                  /* already exited */
-                }
-              }
-            }
-            reject(new Error("Docker command failed"));
-          } else resolveOutput(stdout.trim());
-        });
-        // Detached children have their own process group. Never signal the parent
-        // or unrelated Docker commands; kill only this exact invocation's group.
-        const timeoutHandle = setTimeout(() => {
-          timedOut = true;
-          if (args.includes("compose") && args.includes("up"))
-            creationOutcomeUncertain = true;
-          if (child.pid && !groupKillSent) {
-            groupKillSent = true;
-            try {
-              process.kill(-child.pid, "SIGKILL");
-            } catch {
-              /* already exited */
-            }
-          }
-          reject(new Error("Docker command timed out"));
-        }, timeout);
-      });
-    } catch {
-      throw new Error(`Docker operation failed: ${String(args[0])}`);
-    }
-  };
+  const raw = (args: string[], timeout = 20000) =>
+    inspectCommand(docker, env, args, timeout, cleanupDeadline);
   const contextName = await raw(["context", "show"]);
   const host = assertLocalContext(
     (
@@ -719,7 +81,9 @@ export async function startPlatformRuntime({
   );
   // Freeze the selected endpoint; later context changes cannot redirect commands.
   const run: DockerRun = (args, timeout) =>
-    raw(["--host", host, ...args], timeout);
+    args[1] === "rm" || args[1] === "stop"
+      ? dispose(host, args, timeout, cleanupDeadline)
+      : raw(["--host", host, ...args], timeout);
   const json: DockerJson = async <T>(args: string[]) =>
     JSON.parse(await run(args)) as T;
   interface ImageInspect {
@@ -877,23 +241,22 @@ export async function startPlatformRuntime({
     );
     // Compose start is bounded. Do not start cleanup concurrently with an in-flight creation.
     began = true;
-    await run(
-      [
-        ...compose,
-        "up",
-        "--detach",
-        "--no-build",
-        "--pull",
-        "never",
-        "--wait",
-        "--wait-timeout",
-        String(runtimeConfig.startupSeconds),
-      ],
-      (runtimeConfig.startupSeconds + 15) * 1000,
-    );
+    try {
+      await startCompose({
+        docker,
+        env,
+        host,
+        directory: join(root, "ops/dev"),
+        overlay,
+        project,
+        temporary,
+      });
+    } catch (error) {
+      creationOutcomeUncertain = true;
+      throw error;
+    }
     healthy = true;
     starting = false;
-    healthy = true; // Compose --wait completed; even a pending cancellation requires graceful proof.
     check(
       !shutdownError && !signal?.aborted,
       "Runtime interrupted during startup",

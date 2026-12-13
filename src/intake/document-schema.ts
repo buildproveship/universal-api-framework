@@ -1,9 +1,16 @@
-import AjvDraft4 from "ajv-draft-04";
+import { validator } from "@exodus/schemasafe";
+import { z } from "zod";
 import { openapiV3 } from "@apidevtools/openapi-schemas";
-import SwaggerParser from "@apidevtools/swagger-parser";
+import RefParser from "@apidevtools/json-schema-ref-parser";
 import { isMap, isNode, isScalar, isSeq, type Document } from "yaml";
 import { reject, type SchemaValidationResult } from "./preflight.js";
 
+const validate = validator(openapiV3, {
+  includeErrors: true,
+  formatAssertion: false,
+  mode: "lax",
+});
+const componentName = z.string().regex(/^[a-zA-Z0-9._-]+$/);
 // OAS 3.0 Components Object: these map keys must match COMPONENT_NAME.
 const COMPONENT_MAPS = [
   "schemas",
@@ -16,7 +23,7 @@ const COMPONENT_MAPS = [
   "links",
   "callbacks",
 ] as const;
-const COMPONENT_NAME = /^[a-zA-Z0-9._-]+$/;
+
 const ARRAY_INDEX = /^(0|[1-9][0-9]*)$/;
 const INVALID_ESCAPE = /~(?![01])/;
 
@@ -30,7 +37,7 @@ function decodePointerToken(token: string): string {
 export async function validateParsedDocument(
   doc: Document.Parsed,
 ): Promise<SchemaValidationResult> {
-  const parser = new SwaggerParser();
+  const parser = new RefParser();
   try {
     // The maintained schema uses patternProperties without forbidding unmatched
     // keys, so invalid names could otherwise skip Schema Object validation.
@@ -45,7 +52,7 @@ export async function validateParsedDocument(
           if (
             isScalar(pair.key) &&
             typeof pair.key.value === "string" &&
-            !COMPONENT_NAME.test(pair.key.value)
+            !componentName.safeParse(pair.key.value).success
           ) {
             return reject("document-schema-invalid", pair.key.range?.[0]);
           }
@@ -57,33 +64,19 @@ export async function validateParsedDocument(
     if (referenceFailure) return reject(referenceFailure);
     // Validate reference placement before the resolver can replace objects.
     // Use the same maintained OAS schema/options as the pinned validator.
-    const validate = new AjvDraft4.default({
-      allErrors: true,
-      strict: false,
-      validateFormats: false,
-    }).compile(openapiV3);
-    if (!validate(original))
-      return reject(
-        "document-schema-invalid",
-        sourceOffset(doc, { details: validate.errors }),
-      );
-    const resolved = await parser.dereference(
-      original as Parameters<typeof parser.dereference>[0],
-      {
-        parse: { json: false, yaml: false, text: false, binary: false },
-        resolve: { external: false, file: false, http: false },
-        dereference: { circular: false },
-      },
-    );
+    if (!validate(original as Parameters<typeof validate>[0]))
+      return invalidSchema(doc);
+    const resolved = await parser.dereference(original, {
+      parse: { json: false, yaml: false, text: false, binary: false },
+      resolve: { external: false, file: false, http: false },
+      dereference: { circular: false },
+    });
     // Recheck transformed component maps: unmatched names in the upstream
     // patternProperties must never let a Schema Object skip validation.
     if (!componentNamesValid(resolved))
       return reject("document-schema-invalid");
-    if (!validate(resolved))
-      return reject(
-        "document-schema-invalid",
-        sourceOffset(doc, { details: validate.errors }),
-      );
+    if (!validate(resolved as Parameters<typeof validate>[0]))
+      return invalidSchema(doc);
     return {
       status: "document-schema-passed",
       documentSchemaValidated: true,
@@ -115,7 +108,7 @@ function componentNamesValid(root: unknown): boolean {
     const entries = components[field];
     return (
       !record(entries) ||
-      Object.keys(entries).every((key) => COMPONENT_NAME.test(key))
+      Object.keys(entries).every((key) => componentName.safeParse(key).success)
     );
   });
 }
@@ -207,4 +200,15 @@ function sourceOffset(
       return node.range[0];
   }
   return undefined;
+}
+
+function invalidSchema(doc: Document.Parsed) {
+  return reject(
+    "document-schema-invalid",
+    sourceOffset(doc, {
+      details: validate.errors?.map((e) => ({
+        instancePath: e.instanceLocation.slice(1),
+      })),
+    }),
+  );
 }

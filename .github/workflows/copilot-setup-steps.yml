@@ -3,7 +3,6 @@ name: Copilot setup steps
 on: workflow_dispatch
 permissions:
   contents: read
-  packages: read
 jobs:
   copilot-setup-steps:
     runs-on: ubuntu-24.04
@@ -16,8 +15,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-          registry-url: https://npm.pkg.github.com
-          scope: "@buildproveship"
       - run: corepack enable
       - name: Cache pnpm store
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -28,5 +25,3 @@ jobs:
             pnpm-store-${{ runner.os }}-${{ runner.arch }}-
       - uses: pamirascent/code-governance/.github/actions/install-gitleaks@045998e23d7b2650a0b1c5c7a528fd3f4cb17b4f
       - run: pnpm install --frozen-lockfile --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ github.token }}

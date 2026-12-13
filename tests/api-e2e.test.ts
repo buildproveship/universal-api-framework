@@ -8,10 +8,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { startSyntheticApi } from "./fixtures/synthetic-api.js";
 import type { SyntheticApi } from "./fixtures/synthetic-api.js";
-import {
-  Configuration,
-  DefaultApi,
-} from "../src/generated/synthetic-api/index.js";
+import { createApi } from "../src/generated/synthetic-api/index.js";
 import { createProfileFetch } from "../src/e2e/profile-fetch.js";
 import { CaseReport } from "../src/e2e/case-report.js";
 import { defineCase } from "../src/e2e/define-case.js";
@@ -23,22 +20,25 @@ describe(
   { timeout: 15_000 },
   () => {
     let api: SyntheticApi | undefined;
-    let client: DefaultApi;
+    let client: ReturnType<typeof createApi>;
     const report = new CaseReport("local");
     const apiCase = defineCase(report);
 
     before(async () => {
       api = await startSyntheticApi();
-      client = new DefaultApi(
-        new Configuration({
-          basePath: api.origin,
-          fetchApi: createProfileFetch({
-            name: "local",
-            origin: api.origin,
-            allowedMethods: ["GET"],
+      const guarded = createProfileFetch({
+        name: "local",
+        origin: api.origin,
+        allowedMethods: ["GET"],
+      });
+      client = createApi({
+        baseUrl: api.origin,
+        fetch: (request) =>
+          guarded(request.url, {
+            method: request.method,
+            headers: request.headers,
           }),
-        }),
-      );
+      });
     });
 
     after(async () => {
@@ -51,12 +51,16 @@ describe(
     });
 
     apiCase("API-HEALTH-001", "the service reports healthy", async () => {
-      assert.equal((await client.getHealth()).status, "ok");
+      assert.equal((await client.GET("/health")).data?.status, "ok");
     });
 
     apiCase("API-WIDGET-001", "a known widget can be read", async () => {
       assert.equal(
-        (await client.getWidget({ widgetId: "widget-1" })).active,
+        (
+          await client.GET("/widgets/{widgetId}", {
+            params: { path: { widgetId: "widget-1" } },
+          })
+        ).data?.active,
         true,
       );
     });

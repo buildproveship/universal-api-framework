@@ -63,7 +63,7 @@ export function exitCodeFor(outcome: Totals | "config-error"): 0 | 1 | 2 {
   if (outcome === "config-error") {
     return 2;
   }
-  return outcome.failed === 0 && outcome.total > 0 ? 0 : 1;
+  return outcome.failed === 0 && outcome.passed > 0 ? 0 : 1;
 }
 
 export function buildSummary(input: {
