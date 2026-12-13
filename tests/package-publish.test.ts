@@ -54,6 +54,25 @@ describe("published package shape", () => {
     );
   });
 
+  it("typechecks the emitted client declaration for strict consumers", () => {
+    execFileSync(
+      process.execPath,
+      [
+        join(root, "node_modules/typescript/bin/tsc"),
+        "--noEmit",
+        "--strict",
+        "--module",
+        "nodenext",
+        "--target",
+        "es2023",
+        "--types",
+        "node",
+        "dist/src/workflows/client.d.ts",
+      ],
+      { cwd: root, stdio: "inherit" },
+    );
+  });
+
   it("packs every export target and no compiled tests", () => {
     const paths = packedPaths();
     const targets = Object.values(packageJson.exports ?? {})
