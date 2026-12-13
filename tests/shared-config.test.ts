@@ -64,7 +64,13 @@ it("retains the private scope and needs no registry token for tooling", () => {
     /NODE_AUTH_TOKEN/,
   );
   assert.equal(existsSync(resolve(root, ".claude/hooks/no-bypass.js")), false);
-  assert.match(read(".claude/settings.json"), /bps-no-bypass-hook/);
+  const claudeSettings = read(".claude/settings.json");
+  assert.match(claudeSettings, /bps-no-bypass-hook/);
+  assert.match(claudeSettings, /pnpm install --frozen-lockfile/);
+  assert.doesNotMatch(
+    read("pnpm-workspace.yaml"),
+    /minimumReleaseAgeExclude:[\s\S]*\s\|\|\s/,
+  );
   assert.equal(existsSync(resolve(root, ".github/workflows/ci.yml")), false);
   const prWorkflow = read(".github/workflows/pr.yml");
   assert.match(prWorkflow, /name: ci \/ ci/);

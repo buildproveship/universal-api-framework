@@ -1,5 +1,6 @@
 minimumReleaseAgeExclude:
-  - "@pamirascent/code-governance@14.31.2 || 14.32.0"
+  - "@pamirascent/code-governance@14.31.2"
+  - "@pamirascent/code-governance@14.32.0"
 verifyDepsBeforeRun: false
 registries:
   "@pamirascent": https://registry.npmjs.org/
