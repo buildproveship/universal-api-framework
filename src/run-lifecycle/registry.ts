@@ -7,6 +7,7 @@ export type SubmitResult =
 /** Remembers retry keys so a repeated submission returns the same logical run instead of a second one. */
 export function createRunRegistry(): {
   submit(request: { retryKey: string; inputsHash: string }): SubmitResult;
+  forget(runId: string): void;
   readonly size: number;
 } {
   const runs = new Map<string, { runId: string; inputsHash: string }>();
@@ -21,6 +22,13 @@ export function createRunRegistry(): {
       return known.inputsHash === inputsHash
         ? { status: "duplicate", runId: known.runId }
         : { status: "conflict" };
+    },
+    forget(runId) {
+      for (const [key, value] of runs)
+        if (value.runId === runId) {
+          runs.delete(key);
+          return;
+        }
     },
     get size() {
       return runs.size;

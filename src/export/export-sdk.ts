@@ -4,7 +4,13 @@
 // Examples and servers are stripped before generation so no sample value or credential reaches the bundle, and the
 // specification itself is never copied in. Nothing here publishes, activates CI or contacts a target.
 import { generateTypes, clientSource } from "../codegen/client.js";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import canonicalize from "canonicalize";
@@ -166,7 +172,14 @@ export async function exportSdkBundle(
   const doc = JSON.parse(request.specSource) as Json;
   const omissions = omissionsOf(doc);
   const spec = canonicalize(strip(doc)) ?? "";
-  write(request.outDir, "sdk/paths.ts", await generateTypes(spec));
+  const types = await generateTypes(spec);
+  mkdirSync(request.outDir, { recursive: true });
+  if (
+    !lstatSync(request.outDir).isDirectory() ||
+    readdirSync(request.outDir).length
+  )
+    throw new Error("Export requires an empty owned directory");
+  write(request.outDir, "sdk/paths.ts", types);
   write(request.outDir, "sdk/index.ts", clientSource);
 
   const runtime = { "openapi-fetch": versionOf("openapi-fetch") };

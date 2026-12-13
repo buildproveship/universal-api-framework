@@ -22,6 +22,11 @@ export function localClient<Paths extends object>(
     !pinned.destinations.some((d) => d.origin === origin)
   )
     throw new Error("Unapproved local origin");
+  const { maxConcurrency } = pinned.limits;
+  if (!Number.isSafeInteger(maxConcurrency) || maxConcurrency < 1)
+    throw new RangeError("Invalid concurrency");
+  let active = 0;
+  const queue: (() => void)[] = [];
   const limiter = createRateLimiter(pinned.limits.maxRequestsPerSecond);
   const client = createClient<Paths>({
     baseUrl: origin,
@@ -51,14 +56,31 @@ export function localClient<Paths extends object>(
       });
     },
   });
-  const GET: typeof client.GET = (path, ...options) => {
+  const GET: typeof client.GET = async (path, ...options) => {
     const [option] = options;
     if (
       option &&
       Object.keys(option).some((k) => !["params", "signal"].includes(k))
     )
       throw new Error("Unsupported request option");
-    return client.GET(path, ...options);
+    if (
+      option?.params &&
+      typeof option.params === "object" &&
+      ("header" in option.params || "cookie" in option.params)
+    )
+      throw new Error("Header and cookie parameters are unsupported");
+
+    if (active >= maxConcurrency) {
+      if (queue.length >= 256) throw new Error("Request queue full");
+      await new Promise<void>((resolve) => queue.push(resolve));
+    } else active++;
+    try {
+      return await client.GET(path, ...options);
+    } finally {
+      const next = queue.shift();
+      if (next) next();
+      else active--;
+    }
   };
   return { GET };
 }

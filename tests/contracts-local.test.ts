@@ -40,7 +40,7 @@ test("shared helper uses only approved numeric loopback reads", async (t) => {
   } as const;
   const client = localClient<paths>(settings, api.origin);
   assert.equal((await client.GET("/health")).data?.status, "ok");
-  assert.throws(() =>
+  await assert.rejects(
     client.GET("/health", { baseUrl: "https://example.invalid" }),
   );
   assert.throws(() => localClient<paths>(settings, "https://example.invalid"));
@@ -49,6 +49,25 @@ test("shared helper uses only approved numeric loopback reads", async (t) => {
     api.origin,
   );
   await assert.rejects(denied.GET("/health"), /refused/);
+  await assert.rejects(
+    client.GET("/health", { params: { header: { trace: "local" } } } as never),
+    /Header/,
+  );
+  let active = 0,
+    peak = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    active--;
+    return Response.json({ status: "ok" });
+  });
+  const limited = localClient<paths>(
+    { ...settings, limits: { ...settings.limits, maxRequestsPerSecond: 100 } },
+    api.origin,
+  );
+  await Promise.all([limited.GET("/health"), limited.GET("/health")]);
+  assert.equal(peak, 1);
 });
 test("incompatible, incomplete and failing performance samples never pass", () => {
   const sample = {

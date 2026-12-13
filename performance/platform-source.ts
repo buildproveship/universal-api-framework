@@ -44,6 +44,10 @@ export async function verifySource(
   root: string,
   git: string,
   env: NodeJS.ProcessEnv,
+  expected: Pick<
+    typeof runtimeConfig,
+    "revision" | "tree" | "lockSha256"
+  > = runtimeConfig,
 ): Promise<{ path: string; sha256: string }[]> {
   const run = async (args: string[]) =>
     (
@@ -55,13 +59,12 @@ export async function verifySource(
       })
     ).stdout;
   check(
-    (await run(["rev-parse", "HEAD"])).toString().trim() ===
-      runtimeConfig.revision,
+    (await run(["rev-parse", "HEAD"])).toString().trim() === expected.revision,
     "Platform revision mismatch",
   );
   check(
     (await run(["rev-parse", "HEAD^{tree}"])).toString().trim() ===
-      runtimeConfig.tree,
+      expected.tree,
     "Platform tree mismatch",
   );
   check(
@@ -70,7 +73,7 @@ export async function verifySource(
   );
   check(
     sha256(await readFile(join(root, "package-lock.json"))) ===
-      runtimeConfig.lockSha256,
+      expected.lockSha256,
     "Platform lock mismatch",
   );
   const files = (
@@ -94,7 +97,7 @@ export async function verifySource(
     );
     const bytes = await readFile(full);
     check(
-      bytes.equals(await run(["show", `${runtimeConfig.revision}:${path}`])),
+      bytes.equals(await run(["show", `${expected.revision}:${path}`])),
       "Platform mapping or compose differs from committed blob",
     );
     identities.push({ path, sha256: sha256(bytes) });

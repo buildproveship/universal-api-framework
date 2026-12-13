@@ -152,3 +152,20 @@ test("only reviewed suites and safe run references reach the runner, skips alone
     );
   assert.equal(exitCodeFor({ passed: 0, total: 1, failed: 0, skipped: 1 }), 1);
 });
+
+test("infrastructure failures stay distinct and explicit disposal also releases the retry key", async () => {
+  const local = engine(() => Promise.reject(new Error("fixture unavailable")));
+  const run = await local.submit(identity, input);
+  assert.equal(run.status, "accepted");
+  const result = await local.read(identity, run.runId);
+  assert.equal(result.result.outcome, "infrastructure-error");
+  assert.equal(result.steps[0]?.status, "error");
+  await assert.rejects(
+    local.dispose({ ...identity, projectId: "other" }, run.runId),
+  );
+  await local.dispose(identity, run.runId);
+  await assert.rejects(local.read(identity, run.runId));
+  const fresh = await local.submit(identity, input);
+  assert.equal(fresh.status, "accepted");
+  assert.notEqual(fresh.runId, run.runId);
+});

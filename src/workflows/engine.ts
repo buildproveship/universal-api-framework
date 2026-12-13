@@ -103,6 +103,12 @@ export function createLocalEngine(
         ),
       });
       if (ticket.status !== "accepted") return ticket;
+      if (runs.size >= 256) {
+        registry.forget(ticket.runId);
+        throw new Error(
+          "Local run capacity reached. Dispose completed runs first.",
+        );
+      }
       const controller = new AbortController();
       const steps: Outcome = [];
       const finished = executeRun(
@@ -118,6 +124,8 @@ export function createLocalEngine(
                 signal,
               );
               if (!signal.aborted) steps.push(...result);
+              if (result.some((s) => s.status === "error"))
+                throw new Error("Fixture request failed");
               return result.every((s) => s.status === "passed")
                 ? "pass"
                 : "fail";
@@ -147,6 +155,13 @@ export function createLocalEngine(
         result,
         steps: e.steps,
       });
+    },
+    async dispose(identity: Access, id: string) {
+      const e = entry(identity, id, "cancel");
+      await e.finished;
+      authorize(identity, e.scope, "cancel");
+      registry.forget(id);
+      runs.delete(id);
     },
     cancel(identity: Access, id: string) {
       entry(identity, id, "cancel").controller.abort();

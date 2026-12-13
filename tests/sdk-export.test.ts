@@ -96,6 +96,13 @@ describe(
     });
     const fresh = (): string => mkdtempSync(join(scratchRoot, "bundle-"));
 
+    it("refuses a reused output directory and preserves its existing files", async () => {
+      const out = fresh();
+      mkdirSync(join(out, "sdk"));
+      await assert.rejects(exportSdkBundle(request(out)), /empty owned/);
+      assert.deepEqual(readdirSync(out), ["sdk"]);
+    });
+
     it("When exported, then the bundle has a typed client, case starter tests, config template, README, omissions report and manifest", async () => {
       const out = fresh();
       await exportSdkBundle(request(out));
