@@ -2,6 +2,7 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: scoped standalone execution with approved in-process fixtures, no network or hosted identity provider.
+import { EventEmitter, once } from "node:events";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLocalEngine, type Access } from "../src/workflows/engine.js";
@@ -168,4 +169,42 @@ test("infrastructure failures stay distinct and explicit disposal also releases 
   const fresh = await local.submit(identity, input);
   assert.equal(fresh.status, "accepted");
   assert.notEqual(fresh.runId, run.runId);
+});
+
+test("disposing a cancelled run holds its retry key until the fixture actually settles", async () => {
+  let calls = 0;
+  const events = new EventEmitter();
+  const started = once(events, "started");
+  const release = once(events, "release");
+  const local = engine(async () => {
+    calls++;
+    events.emit("started");
+    await release;
+    return { status: 200, body: {} };
+  });
+  const run = await local.submit(identity, input);
+  assert.equal(run.status, "accepted");
+  await started;
+  local.cancel(identity, run.runId);
+  assert.equal(
+    (await local.read(identity, run.runId)).result.outcome,
+    "cancelled",
+  );
+  const disposal = local.dispose(identity, run.runId);
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(await local.submit(identity, input), {
+      status: "duplicate",
+      runId: run.runId,
+    });
+    assert.equal(calls, 1);
+  } finally {
+    events.emit("release");
+    await disposal;
+  }
+  const next = await local.submit(identity, input);
+  assert.equal(next.status, "accepted");
+  assert.notEqual(next.runId, run.runId);
+  await local.dispose(identity, next.runId);
+  assert.equal(calls, 2);
 });

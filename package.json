@@ -21,7 +21,7 @@
     "perf:fixture-fail": "node performance/run.ts --profile direct-mock --workload smoke --fixture failing",
     "perf:baseline": "node performance/run.ts --profile direct-mock --workload baseline --fixture passing",
     "perf:dev": "node performance/run.ts --profile dev --workload dev-smoke",
-    "test:compose": "node --test tests/performance/compose-worker.integration.ts",
+    "test:compose": "node --test --test-concurrency=1 tests/performance/compose-worker.integration.ts",
     "test:performance": "node --test --test-concurrency=1 --test-reporter=spec tests/performance/*.test.ts",
     "perf:dev:fixture-fail": "node performance/run.ts --profile dev --workload dev-smoke --fixture failing",
     "perf:dev:baseline": "node performance/run.ts --profile dev --workload dev-baseline",

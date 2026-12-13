@@ -33,6 +33,7 @@ interface Entry {
   settingsHash: string;
   controller: AbortController;
   finished: Promise<RunResult>;
+  settled: () => Promise<void>;
   steps: Outcome;
 }
 function authorize(
@@ -111,18 +112,21 @@ export function createLocalEngine(
       }
       const controller = new AbortController();
       const steps: Outcome = [];
+      // Cancellation can end the public outcome before a fixture observes its signal.
+      let underlying: Promise<Outcome> | undefined;
       const finished = executeRun(
         [
           {
             id: suite,
             async run({ signal }) {
-              const result = await runJourney(
+              underlying = runJourney(
                 journey,
                 snapshot,
                 origin,
                 fixture,
                 signal,
               );
+              const result = await underlying;
               if (!signal.aborted) steps.push(...result);
               if (result.some((s) => s.status === "error"))
                 throw new Error("Fixture request failed");
@@ -140,6 +144,9 @@ export function createLocalEngine(
         settingsHash: snapshot.hash,
         controller,
         finished,
+        settled: async () => {
+          if (underlying) await Promise.allSettled([underlying]);
+        },
         steps,
       });
       return ticket;
@@ -159,6 +166,7 @@ export function createLocalEngine(
     async dispose(identity: Access, id: string) {
       const e = entry(identity, id, "cancel");
       await e.finished;
+      await e.settled();
       authorize(identity, e.scope, "cancel");
       registry.forget(id);
       runs.delete(id);
