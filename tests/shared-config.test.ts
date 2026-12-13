@@ -63,4 +63,23 @@ it("retains the private scope and needs no registry token for tooling", () => {
     read(".github/workflows/copilot-setup-steps.yml"),
     /NODE_AUTH_TOKEN/,
   );
+  assert.equal(existsSync(resolve(root, ".claude/hooks/no-bypass.js")), false);
+  assert.match(read(".claude/settings.json"), /bps-no-bypass-hook/);
+  assert.equal(existsSync(resolve(root, ".github/workflows/ci.yml")), false);
+  const prWorkflow = read(".github/workflows/pr.yml");
+  assert.match(prWorkflow, /name: ci \/ ci/);
+  assert.match(prWorkflow, /bps-arch-guard --base/);
+  const pkg = JSON.parse(read("package.json")) as {
+    scripts: Record<string, string>;
+    devDependencies: Record<string, string>;
+  };
+  assert.equal(pkg.scripts["check:arch"], "bps-arch-guard");
+  assert.match(
+    pkg.devDependencies["@pamirascent/code-governance"] ?? "",
+    /\^14\.32\.0/,
+  );
+  assert.equal(
+    existsSync(resolve(root, ".github/copilot-instructions.md")),
+    true,
+  );
 });

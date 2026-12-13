@@ -1,0 +1,23 @@
+{
+  ".claude/skills/buildproveship-code-quality/SKILL.md": {
+    "retired-reference": 1
+  },
+  "performance/README.md": {
+    "retired-reference": 3
+  },
+  "performance/platform-model.ts": {
+    "retired-reference": 1
+  },
+  "performance/platform-runtime.ts": {
+    "retired-reference": 3
+  },
+  "skills/buildproveship-code-quality/SKILL.md": {
+    "retired-reference": 1
+  },
+  "skills/buildproveship-code-quality/references/shared-sources.md": {
+    "retired-reference": 1
+  },
+  "skills/buildproveship-code-quality/references/smell-to-fix.md": {
+    "retired-reference": 2
+  }
+}

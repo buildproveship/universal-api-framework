@@ -1,10 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": [
-    "performance/workload.js",
-    "src/runner/main.ts",
-    ".claude/hooks/*.js"
-  ],
+  "entry": ["performance/workload.js", "src/runner/main.ts"],
   "ignoreDependencies": ["k6"],
   "ignore": ["src/generated/**"]
 }

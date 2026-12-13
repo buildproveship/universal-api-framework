@@ -8,8 +8,14 @@ export function createProfileFetch(
   profile: Profile,
 ): (input: string, init?: RequestInit) => Promise<Response> {
   return (input, init = {}) => {
-    const target = new URL(input);
+    let target: URL;
+    try {
+      target = new URL(input);
+    } catch {
+      return Promise.reject(new TypeError("Blocked: invalid target URL."));
+    }
     if (
+      (target.protocol !== "http:" && target.protocol !== "https:") ||
       target.origin !== profile.origin ||
       target.username ||
       target.password

@@ -4,8 +4,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { parseArgs } from "node:util";
 import { findK6, pinnedK6Version } from "./k6-binary.ts";
+import { parseArguments, writeRunError, writeRunMessage } from "./run-cli.ts";
 import { createK6Invocation, isolatedK6Environment } from "./k6-runtime.ts";
 import {
   hardLimitsWithinCeilings,
@@ -40,13 +40,6 @@ interface PerformanceConfig {
   profiles: Record<string, Profile | undefined>;
   workloads: Record<string, Workload | undefined>;
 }
-interface Selection {
-  profile: string;
-  workload: string;
-  fixture: string;
-  "platform-root"?: string;
-  "platform-image"?: string;
-}
 type FixtureMode = "passing" | "failing" | "redirecting";
 // Untrusted until validateConfiguration() has run.
 const config = JSON.parse(
@@ -70,50 +63,6 @@ const k6ConfigPath = path.join(
   "k6-isolated.json",
 );
 const summaryDirectory = path.join(projectRoot, ".performance-results");
-const allowedOptions = [
-  "profile",
-  "workload",
-  "fixture",
-  "platform-root",
-  "platform-image",
-] as const;
-const optionError =
-  "Allowed options are --profile, --workload, --fixture, --platform-root, and --platform-image with configured values only.";
-
-function parseArguments(args: string[]): Selection {
-  let parsed: Partial<Record<string, string[]>>;
-  try {
-    parsed = parseArgs({
-      args,
-      strict: true,
-      allowPositionals: false,
-      options: Object.fromEntries(
-        allowedOptions.map((name) => [
-          name,
-          { type: "string" as const, multiple: true },
-        ]),
-      ),
-    }).values;
-  } catch {
-    throw new Error(optionError);
-  }
-  const selection: Selection = {
-    profile: "direct-mock",
-    workload: "smoke",
-    fixture: "passing",
-  };
-  for (const key of allowedOptions) {
-    const values = parsed[key];
-    if (values === undefined) continue;
-    if (values.length !== 1)
-      throw new Error(`Option --${key} may be selected only once.`);
-    const [value = ""] = values;
-    // parseArgs accepts "--profile=--workload"; a value must never look like an option.
-    if (value.startsWith("--")) throw new Error(optionError);
-    selection[key] = value;
-  }
-  return selection;
-}
 
 function validateConfiguration() {
   if (!hardLimitsWithinCeilings(config.hardLimits)) {
@@ -473,7 +422,7 @@ async function main() {
     summary.runExitCode = exitCode;
     if (isDev) summary.cleanup = cleanup ?? { complete: false };
     await writeFile(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
-    console.log(
+    writeRunMessage(
       `${isDev ? "Owned Platform Dev" : "Direct mock-only"} ${selection.workload} ${outcome} with ${summary.metrics.requestCount ?? "unknown"} requests; ` +
         `summary: ${path.relative(projectRoot, summaryPath)}`,
     );
@@ -486,7 +435,7 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(
+  writeRunError(
     error instanceof Error
       ? error.message
       : "Local performance harness failed.",

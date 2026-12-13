@@ -1,62 +1,24 @@
 # Agent instructions
 
-These rules apply to every agent and contributor working in this repository.
-
-## Tests and classification
-
-- **Every new or changed piece of logic ships with tests in the same change.** Prefer end-to-end (E2E) tests that exercise the real user or service path. Where E2E is not possible yet, add the clearest lower-level test (integration, contract, component or unit) and say in the pull request why E2E was not possible.
-- **Classify every test file.** Each new or changed test file starts with a header in its own comment syntax:
-
-  ```text
-  Test classification: unit | component | contract | integration | e2e
-  Review status: Not Reviewed
-  Evidence: synthetic | real
-  Scope: one sentence on what the test exercises and what it does not
-  ```
-
-  The classification describes scope, not the runner. Use the most conservative category for mixed files. Call a test `e2e` only when it goes through the real user or service path. In-memory compositions with test doubles are `integration`.
-
-- **Only the founder reviews tests.** Never set a review status other than `Not Reviewed`, and never describe tests as reviewed or approved. Tests are onboarded into BuildProveShip, where they start as Not Reviewed and the founder reviews and approves them there.
-- **Tests prove real outcomes.** Each guard has a test that fails if the guard is removed. Use synthetic fixtures unless real evidence is stated in the header.
-
-## Design before implementation
-
-This is the owner's standing rule for every project. A project's own rules may add to it but never relax it.
-
-- **Keep the design library current.** Every new or changed design (screen, flow, component, state or copy) goes into the project's design library or design source of truth in the same piece of work. If the project has none, say so and propose where it should live. Do not leave a design only in code, a chat message or a pull request.
-- **Implement only approved designs.** Do not build a design into the real product (application code, shared components adopted by an app, deployment) until the design is approved and the approval is recorded against the exact version of the design. Until then it is a draft.
-- **Label drafts.** Say "draft" or "proposal" wherever an unapproved design appears. Never describe a design as approved, shipped or live without a recorded approval. Previews and prototypes made to get a design reviewed count as design work, not implementation. They use synthetic data and say they are previews.
-- **Approval is the owner's.** Silence, a green build, a merged pull request or an agent's own review is not approval. When a design is ready for review, say where it is and what is waiting for approval.
-- **No approved design, no implementation.** If asked to implement something that has no approved design, add the design to the library first, mark it for review, and report that implementation is waiting on approval. Fixing a bug that does not change a design is not covered.
+Read [.github/copilot-instructions.md](.github/copilot-instructions.md) before working in this repository. It holds the shared rules, including tests and classification.
 
 ## Design and product rules (all agents)
 
 Load `skills/buildproveship-rules/SKILL.md` at the start of any design, product or feature work: its owner rules always,
 its design rules for any screen or copy, and the file for the product you work on. When the owner decides something,
-update that file in pamirascent/code-governance in the same piece of work as the Jira comment, and put a `Rules:` line
-in the commit (the shared `commit-msg` hook checks it). This applies to every agent: Claude, Codex and ChatGPT,
+update that file in pamirascent/code-governance in the same piece of work as the Jira comment. This applies to every agent: Claude, Codex and ChatGPT,
 Copilot, local models and the product's Bedrock agents.
 
 ## Code quality (all changes)
 
+Follow the five guiding principles at the top of the `buildproveship-code-quality` skill (one source of truth, maximum reuse, official guidance first, no anti-patterns, rename as you go).
 Follow `skills/buildproveship-code-quality/SKILL.md` before writing code and before saying a change is done: no legacy
 or compatibility code without a named consumer; search npm, the SDK, the framework or the CLI before writing a
 helper; import shared code from `@buildproveship/test-management`, TDM `dev-fixtures`, `@pamirascent/code-governance`,
 `@buildproveship/ui-web` or `@buildproveship/tokens`, never copy it; depend on published `^` versions only; never weaken
 a lint rule, test or guard to go green, and give every disable comment a reason; READMEs describe today's code.
-The check command is `npm run check`; it runs `npm run check:guardrails`, and the husky pre-push hook runs it.
-
-## Local hooks and CI
-
-- Husky runs the shared hooks from `@pamirascent/code-governance` (`buildproveship-hooks`); see "Git hooks are the gate" below. `npm install` installs them through the `prepare` script.
-- `npm run check` is the gate (pre-push runs it). `npm run test:full` adds the k6 performance tests, which run on the Mac during testing (owner decision, 1 Dec 2026). There is no pull-request CI (RRDPLAT-187).
-
-## Delivery rules
-
-- Rules for people and agents: [How we work](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/27328513) and [Reuse first](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/27230233).
-- Read only the ticket's **Agent brief** first ([template](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/26411190): Goal, Files, Done when, Blocked by/Reuses, Model); history and background are in the comments.
-- Before you create a ticket, a branch or a helper, search Jira and the Reuse first list, then extend or link what exists.
-- Fetch and rebase on `origin/main` before every push; pre-push runs `npm run check`.
+An app takes its colours and components only from `@buildproveship/tokens` and `@buildproveship/ui-web`: no literal colour, no re-declared palette variable and no local copy of a ui-web component. List the app's source globs in `designSystem.paths` in `buildproveship-guardrails.json` and `check:guardrails` fails on any of them. Renovate opens ui-web and tokens updates at once and never automerges them: check each PR out on the Mac, run `pnpm run check`, then merge, so keep up with them.
+The check command is `pnpm run check`; it runs `pnpm run check:guardrails` in Cloud CI.
 
 ## Git hooks are the gate (all agents)
 
@@ -66,3 +28,50 @@ The check command is `npm run check`; it runs `npm run check:guardrails`, and th
 - Merge your own PR only after Cloud CI (`ci / ci`) + `buildproveship-hooks merge-proof` pass and the recursive GitHub Copilot PR review loop is clean (0 findings, 0 unresolved threads). Hold it with the `do-not-merge` label until then. A history-preserving move uses a merge commit (`needs-merge-commit`).
 - Agents push and merge their own work (RRDPLAT-191, owner, 5 Dec 2026): push your own short-lived branch and merge your own PR with `gh pr merge` once the rule above holds; do not hand the push or merge to Rahul. Never merge with `--admin`, never force-push or push to `main`, never commit a secret, and never run `terraform apply` or `terraform destroy`. The one-tap human gate stays only for Prod deploys and Terraform applies, and an agent never approves either: no GitHub environment review, no `approve` comment on a Terraform approval issue, no Prod `workflow_dispatch`. Run `pnpm install --frozen-lockfile --ignore-scripts` (optionally adding `--store-dir "$PNPM_STORE_DIR"` when using a shared cache) and `pnpm run prepare` in a fresh clone or worktree before committing (`.npmrc` sets `ignore-scripts=true`, never use `shamefully-hoist`). On Rahul's Mac the Claude Code auto-mode rules live in `~/.claude/settings.json` (`autoMode`), which only Rahul edits.
 - Renovate runs once a month, and security fixes once a week. Check its PR against green Cloud CI and run targeted local verification before merging; it never automerges.
+
+## Delivery rules
+
+- Rules for people and agents: [How we work](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/27328513) and [Reuse first](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/27230233).
+- Read only the ticket's **Agent brief** first ([template](https://noisegatemusicstudios.atlassian.net/wiki/spaces/RRDOCS/pages/26411190): Goal, Files, Done when, Blocked by/Reuses, Model); history and background are in the comments.
+- Before you create a ticket, a branch or a helper, search Jira and the Reuse first list, then extend or link what exists.
+- Work on a branch named after its Jira ticket, for example `feature/RRDSCRUM-99-demo`; `main` takes only pull requests, and a new check or lint rule fixes every existing violation in the same PR.
+- Fetch and rebase on `origin/main` before every push, open draft pull requests, and run the checks locally.
+- Fresh Jira chats enter through the Orchestrator workspace launcher (`working-without-claude.md`, RRDPLAT-499, RRDPLAT-509) to reuse warm slots and shared package stores/snapshots rather than creating ad-hoc cold worktrees; stop before editing if no isolated workspace is prepared.
+- Push cleanly (thin `pre-commit` < 3 s everywhere; `pre-push` < 2 s on verified `hosted-merge-gate` repos, or lock-free local `check` on non-hosted repos), and let Cloud CI (`ci / ci`) run full test suites before merging with `buildproveship-hooks merge-proof`. Run `pnpm run check:workflow-cost` on `.github/workflows` before adding or changing a workflow.
+
+## Architecture ratchet (RRDPLAT-565 / RRDPLAT-566)
+
+- Work in a temporary checkout with `WORK=$(mktemp -d)` and `trap 'rm -rf "$WORK"' EXIT`. Use portable paths. Resolve `@pamirascent:registry=https://registry.npmjs.org` anonymously.
+- Use typed configuration, the approved data layer, native fetch and generated TypeScript clients, the Google Gen AI Interactions API and structured logging. Use shared ESLint with Biome or Oxlint for fast feedback, and Ruff, Mypy and Vulture for Python.
+- Avoid raw SQL and SQLite drivers, Axios, Hey API, Java OpenAPI Generator, raw Gemini REST or classic generation, urllib.request, platform locks, ThreadingHTTPServer, scattered environment reads and production console calls. Keep generated inventory and copied hook code out of Git.
+- Preserve these eight custom domains.
+
+  1. Design Studio generation, lint and export
+  2. Release readiness evidence and authority
+  3. Test management provenance and case identity
+  4. Test data leases, JWE and digests
+  5. Runner login approval and evidence ownership
+  6. Tokens and UI grammar
+  7. Orchestrator data gates, routing and quotas
+  8. Governance rule semantics
+
+- Run `bps-arch-guard --staged` before commit, then `bps-arch-guard --base origin/main` for the full comparison. Production files have a 500-line ceiling. Existing debt may only shrink per file and rule. Review reductions from `bps-arch-guard --baseline`. Never raise a ceiling.
+- Verify findings against the current revision. Link duplicates and test false positives as valid cases. Cover each confirmed cause and a variant with failing fixtures plus a passing control. Prefer a shared rule, a focused contract test or a safer default. Reserve checklists for judgment calls.
+- Require green Linux CI and recursive GitHub Copilot review. Fix valid findings with tests, reply with the commit SHA, resolve threads and re-request review until the current head has zero new findings and zero unresolved threads. Never bypass hooks or merge protections.
+
+## Defects we don't create
+
+These come from the 191 defects found in the 18 Nov 2026 cross-repo review. The full list and the smell → fix table are in
+[skills/buildproveship-code-quality/SKILL.md](skills/buildproveship-code-quality/SKILL.md).
+
+- No legacy or compatibility code without a named consumer.
+- Search npm, the SDK, the framework or the CLI before writing a helper.
+- Import shared code from `@buildproveship/test-management`, `@pamirascent/code-governance`, `@buildproveship/ui-web` or `@buildproveship/tokens`; never copy it.
+- Depend on published `^` versions of internal packages only; no `file:`, git or tarball dependencies.
+- Never hand-write a parser, validator or canonical-JSON helper that the spec, a library or generated code already provides.
+- Never weaken a lint rule, test, threshold or guard to go green; every disable comment and allow-list entry carries a reason.
+- Every new or changed piece of logic ships with tests that fail if the guard is removed.
+- No dead code, unused exports or duplicate blocks above the duplication limit.
+- Keep READMEs and docs describing today's code only.
+- Use synthetic data; never commit credentials or secrets.
+- Fix a defect at its root and add the cheapest guard that fails the whole class next time.
