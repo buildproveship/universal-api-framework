@@ -234,3 +234,70 @@ it("BPSRUN-67 isolates failed uploads, scoped deletion and immutable revision nu
     new Set([sha256(spec()), sha256(empty)]),
   );
 }, 30000);
+it.each(["run", "send"])(
+  "BPSRUN-58/60 bounds an uncooperative %s and preserves a retryable checkpoint",
+  async (stalled) => {
+    vi.useFakeTimers();
+    try {
+      const routing = {
+        customerId: "tenant",
+        projectId: "app",
+        monitorId: "health",
+        destinationId: "alerts",
+      };
+      const plan = {
+        routing,
+        interval: 5,
+        threshold: 1,
+        recovery: 1,
+        revision: 1,
+        settingsHash: "a".repeat(64),
+        destination: "teams",
+      } as const;
+      let pending = true;
+      const signals: AbortSignal[] = [];
+      const hang = new Promise<never>(() => {
+        /* Never observes cancellation. */
+      });
+      const sent: string[] = [];
+      const monitor = createMonitor(plan, {
+        permitted: () => true,
+        canNotify: () => true,
+        run: (_plan, signal) => {
+          signals.push(signal);
+          if (pending && stalled === "run") return hang;
+          return Promise.resolve(pending ? "fail" : "pass");
+        },
+        send: (_destination, event, slot, _routing, signal) => {
+          signals.push(signal);
+          if (pending) return hang;
+          sent.push(event + String(slot));
+          return Promise.resolve();
+        },
+      });
+      monitor.enable();
+      const tick = monitor.tick(0);
+      await vi.advanceTimersByTimeAsync(59999);
+      expect(monitor.history()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await tick).toMatchObject(
+        stalled === "run"
+          ? { status: "cancelled" }
+          : { status: "fail", delivery: "failed" },
+      );
+      expect(signals.at(-1)?.aborted).toBe(true);
+      expect(monitor.checkpoint().pending).toHaveLength(
+        stalled === "send" ? 1 : 0,
+      );
+      pending = false;
+      expect((await monitor.tick(300000))?.status).toBe("pass");
+      expect(sent).toEqual(
+        stalled === "send" ? ["incident0", "recovery1"] : [],
+      );
+      expect(monitor.checkpoint().pending).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -1,3 +1,4 @@
+import { addAbortListener } from "node:events";
 import { looksSecret } from "../redaction.js";
 import { z } from "zod";
 const routingId = z.union([
@@ -42,11 +43,34 @@ interface Ports {
     event: "incident" | "recovery",
     slot: number,
     routing: Plan["routing"],
+    signal: AbortSignal,
   ): Promise<void>;
   canNotify(
     destination: Plan["destination"],
     routing: Plan["routing"],
   ): boolean;
+}
+// Bound the wait even when the adapter ignores cancellation. Late settlement cannot
+// mutate the occurrence or acknowledge a pending notification.
+async function bounded<T>(
+  signal: AbortSignal,
+  start: () => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  const operation = start();
+  let listener: ReturnType<typeof addAbortListener> | undefined;
+  const stopped = new Promise<never>((_, reject) => {
+    listener = addAbortListener(signal, () => {
+      reject(new Error("Monitor stopped"));
+    });
+  });
+  try {
+    const result = await Promise.race([stopped, operation]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    listener?.[Symbol.dispose]();
+  }
 }
 // One instance per approved monitor. Scheduling and destination credentials belong to the host.
 const counter = z.int().nonnegative();
@@ -183,7 +207,9 @@ export function createMonitor(input: Plan, ports: Ports, saved?: Checkpoint) {
       const start = performance.now();
       try {
         try {
-          row.status = await ports.run(plan, controller.signal);
+          row.status = await bounded(controller.signal, () =>
+            ports.run(plan, controller.signal),
+          );
         } catch {
           row.status = "unknown";
         }
@@ -214,11 +240,14 @@ export function createMonitor(input: Plan, ports: Ports, saved?: Checkpoint) {
               ports.permitted(plan) &&
               ports.canNotify(plan.destination, plan.routing)
             ) {
-              await ports.send(
-                plan.destination,
-                notification.event,
-                notification.slot,
-                plan.routing,
+              await bounded(controller.signal, () =>
+                ports.send(
+                  plan.destination,
+                  notification.event,
+                  notification.slot,
+                  plan.routing,
+                  controller.signal,
+                ),
               );
               pending.shift();
               row.delivery = "delivered";
