@@ -125,6 +125,9 @@ it("BPSRUN-58/60 resumes a missed occurrence, retries in order and stops on revo
       stored,
     ),
   ).toThrow();
+  expect(() =>
+    createMonitor({ ...plan, routing: undefined }, ports, stored),
+  ).toThrow("Scoped monitor required");
   outage = false;
   const next = createMonitor(plan, ports, structuredClone(stored));
   await next.tick(300000);
@@ -168,6 +171,14 @@ it("BPSRUN-66 round trips edited proposals without reviving stale or rejected de
   });
   expect(tcm.reviewed(2)).toHaveLength(0);
   expect(() => tcm.sync([candidate])).toThrow();
+  tcm.decide(id, 2, candidate.contentHash, "approved", "new review");
+  expect(tcm.reviewed(2)).toHaveLength(1);
+  expect(() => tcm.sync([])).toThrow();
+  const empty = { specVersion: 3, specHash: sha256(spec({ paths: {} })) };
+  expect(tcm.sync([], empty)).toEqual([]);
+  expect(tcm.reviewed(2)).toEqual([]);
+  expect(tcm.reviewed(3)).toEqual([]);
+  expect(() => tcm.sync([{ ...candidate, specVersion: 2 }])).toThrow();
 });
 it("BPSRUN-67 isolates failed uploads, scoped deletion and immutable revision numbers", async () => {
   const modulePath = "../../dist/src/versioning/version-store.js";
@@ -206,4 +217,20 @@ it("BPSRUN-67 isolates failed uploads, scoped deletion and immutable revision nu
   expect(store.get(b, 1)).toBeDefined();
   await upload(spec());
   expect(store.list(a).map((v) => v.versionNumber)).toEqual([2, 3]);
+  const c = { ...a, tenantId: "concurrent" };
+  const empty = spec({ paths: {} });
+  const concurrent = await Promise.all([
+    upload(spec(), c),
+    upload(empty, c),
+    upload(spec(), c),
+  ]);
+  expect(concurrent.map((r) => r.status).sort()).toEqual([
+    "created",
+    "created",
+    "unchanged",
+  ]);
+  expect(store.list(c).map((r) => r.versionNumber)).toEqual([1, 2]);
+  expect(new Set(store.list(c).map((r) => r.originalHash))).toEqual(
+    new Set([sha256(spec()), sha256(empty)]),
+  );
 }, 30000);

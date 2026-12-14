@@ -123,6 +123,20 @@ it("BPSRUN-62 compiles and runs a pinned reviewed case and detects intentional r
       cases: [{ ...reviewed, check: { path: "/unknown", status: 200 } }],
     }),
   ).rejects.toThrow("Unsupported");
+  for (const constraint of [{ enum: ["private"] }, { const: "private" }]) {
+    const specSource = JSON.stringify({
+      ...(JSON.parse(source) as Record<string, unknown>),
+      components: { schemas: { Test: { type: "string", ...constraint } } },
+    });
+    await expect(
+      exportSdkBundle({
+        ...request,
+        specSource,
+        specHash: sha256(specSource),
+        cases: [reviewed],
+      }),
+    ).rejects.toThrow("Unsupported literal constraint");
+  }
   await exportSdkBundle({ ...request, cases: [reviewed] });
   expect(
     JSON.parse(readFileSync(join(cwd, "manifest.json"), "utf8")),

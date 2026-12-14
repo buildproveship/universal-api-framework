@@ -56,8 +56,14 @@ function authorize(
 }
 // Authentication and approval lookup are supplied by the host, never by a suite.
 // Keep this in the trusted supervisor when replacing CI workers or portal adapters.
+const supervisors = new WeakMap<
+  object,
+  { runs: Map<string, Entry>; registry: ReturnType<typeof createRunRegistry> }
+>();
 export function createRunSupervisor() {
-  return { runs: new Map<string, Entry>(), registry: createRunRegistry() };
+  const handle = Object.freeze({ kind: "run-supervisor" as const });
+  supervisors.set(handle, { runs: new Map(), registry: createRunRegistry() });
+  return handle;
 }
 export function createLocalEngine(
   resolve: (
@@ -68,7 +74,9 @@ export function createLocalEngine(
   bindings: BindingValidator,
   supervisor = createRunSupervisor(),
 ) {
-  const { runs, registry } = supervisor;
+  const state = supervisors.get(supervisor);
+  if (!state) throw new Error("Unknown supervisor");
+  const { runs, registry } = state;
   function entry(identity: Access, id: string, action: "read" | "cancel") {
     const e = runs.get(id);
     if (!e) throw new Error("Access denied");

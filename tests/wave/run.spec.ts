@@ -63,6 +63,12 @@ const journey = { revision: 1, steps: [step, { ...step, id: "confirm" }] };
 const bindings = { validate: () => Promise.resolve("current" as const) };
 function supervisor(fixture: LocalFixture, timeoutMs = 1000) {
   const shared = createRunSupervisor();
+  expect(Object.isFrozen(shared)).toBe(true);
+  expect(shared).not.toHaveProperty("runs");
+  expect(shared).not.toHaveProperty("registry");
+  expect(() =>
+    createLocalEngine(() => undefined, bindings, { ...shared }),
+  ).toThrow("Unknown supervisor");
   return () =>
     createLocalEngine(
       () => ({

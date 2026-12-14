@@ -80,6 +80,12 @@ const isObject = (value: unknown): value is Json =>
 function strip(node: unknown, inPropertyMap = false): unknown {
   if (Array.isArray(node)) return node.map((n) => strip(n));
   if (!isObject(node)) return node;
+  // Do not silently widen contract types or copy customer-specific literal domains.
+  if (
+    !inPropertyMap &&
+    (Object.hasOwn(node, "enum") || Object.hasOwn(node, "const"))
+  )
+    throw new Error("Unsupported literal constraint");
   return Object.fromEntries(
     Object.entries(node)
       .filter(
@@ -175,7 +181,7 @@ in your own CI; no BuildProveShip account or hosted runtime is needed.
 2. \`npm run typecheck\` to confirm the SDK builds on its own.
 3. Copy \`.env.example\` to \`.env\` and fill it in on your side. Secrets come only from your environment or CI secret
    store; never commit them.
-4. Set each local fixture status in \`tests/fixture-*.txt\` (default 200). The reviewed assertion is independent of the fixture. \`npm test\` runs the starter tests in \`tests/\`.
+4. Set each local fixture status in \`tests/fixture-*.txt\` (default 200). The fixture supplies the local response evaluated against the reviewed status. A mismatch fails the test. \`npm test\` runs the starter tests in \`tests/\`.
 
 ## Before you run anything against a target
 
@@ -186,6 +192,7 @@ in your own CI; no BuildProveShip account or hosted runtime is needed.
 
 ## Known gaps
 
+Exports reject enum and const constraints before generation to avoid embedding private literals.
 See \`omissions.json\` for constructs the generator does not cover. Contract checks are not complete business
 end-to-end tests. Generated code is licensed under the openapi-typescript and openapi-fetch licences (MIT);
 keep their notices if you redistribute it.

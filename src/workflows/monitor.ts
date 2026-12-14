@@ -100,10 +100,9 @@ export function createMonitor(input: Plan, ports: Ports, saved?: Checkpoint) {
   const plan = Object.freeze(config.parse(input));
   if (plan.routing) Object.freeze(plan.routing);
   const state = checkpointSchema.optional().parse(saved);
-  if (
-    state &&
-    (!plan.routing || JSON.stringify(plan) !== JSON.stringify(state.plan))
-  )
+  if (state && (!plan.routing || !state.plan.routing))
+    throw new Error("Scoped monitor required");
+  if (state && JSON.stringify(plan) !== JSON.stringify(state.plan))
     throw new Error("Monitor scope mismatch");
   const history: Occurrence[] = state?.history ?? [];
   const pending: { event: "incident" | "recovery"; slot: number }[] =

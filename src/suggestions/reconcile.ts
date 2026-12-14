@@ -58,8 +58,11 @@ export function reviewQueue() {
   let version = 0,
     hash = "";
   return {
-    sync(next: readonly Suggestion[]) {
-      const first = next[0];
+    sync(
+      next: readonly Suggestion[],
+      source?: Pick<Suggestion, "specHash" | "specVersion">,
+    ) {
+      const first = source ?? next[0];
       if (
         !first ||
         !Number.isSafeInteger(first.specVersion) ||

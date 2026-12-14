@@ -71,7 +71,7 @@ export class OpenApiVersionStore {
 
   async import(scope: Scope, request: ImportRequest): Promise<ImportResult> {
     scope = { ...scope };
-    request = { ...request };
+    request = { ...request, now: new Date(request.now) };
     const validation = await validateDocumentSchema(
       request.source,
       request.format,
@@ -80,6 +80,10 @@ export class OpenApiVersionStore {
     if (validation.status === "rejected")
       return { status: "rejected", code: validation.code };
 
+    return this.#commit(scope, request);
+  }
+  // One synchronous turn per validated document. Never await between lookup and append.
+  #commit(scope: Scope, request: ImportRequest): ImportResult {
     const normalized = normalizeDocument(request.source);
     const normalizedHash = sha256(normalized);
     const list = this.#versions.get(keyOf(scope)) ?? [];
