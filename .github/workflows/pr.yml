@@ -19,8 +19,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Identify documentation-only changes
+        # Ready Renovate PRs always need the full Linux checks for auto-merge.
         id: paths
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'renovate[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
