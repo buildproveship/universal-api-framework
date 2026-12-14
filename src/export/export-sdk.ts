@@ -3,6 +3,8 @@
 // config template with placeholders only, README, omissions report and a manifest with a deterministic artifact hash.
 // Examples and servers are stripped before generation so no sample value or credential reaches the bundle, and the
 // specification itself is never copied in. Nothing here publishes, activates CI or contacts a target.
+import { z } from "zod";
+import { looksSecret } from "../redaction.js";
 import { generateTypes, clientSource } from "../codegen/client.js";
 import {
   lstatSync,
@@ -11,13 +13,14 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
 import { dirname, join, relative } from "node:path";
 import canonicalize from "canonicalize";
 import { sha256 } from "../versioning/hash.js";
 
 interface CaseRef {
   readonly caseId: string;
+  readonly check?: { readonly path: string; readonly status: number };
   readonly revision: number;
 }
 
@@ -44,6 +47,17 @@ const GENERATOR = "openapi-typescript";
 const require = createRequire(import.meta.url);
 const versionOf = (name: string): string =>
   (require(`${name}/package.json`) as { version: string }).version;
+// Consumers install runtime dependencies only. Read the tool pins from the packed manifest.
+function toolPins() {
+  const file = findPackageJSON(".", import.meta.url);
+  if (!file) throw new Error("Package metadata unavailable");
+  const pin = z.string().regex(/^\d+\.\d+\.\d+$/);
+  return z
+    .object({
+      devDependencies: z.object({ typescript: pin, "@types/node": pin }),
+    })
+    .parse(JSON.parse(readFileSync(file, "utf8"))).devDependencies;
+}
 const generatorVersion = versionOf(GENERATOR);
 // The generator does not model these; they are reported instead of silently dropped.
 const OMITTED_CONSTRUCTS = ["callbacks"] as const;
@@ -70,7 +84,15 @@ function strip(node: unknown, inPropertyMap = false): unknown {
     Object.entries(node)
       .filter(
         ([key]) =>
-          inPropertyMap || !["example", "examples", "servers"].includes(key),
+          inPropertyMap ||
+          ![
+            "example",
+            "examples",
+            "servers",
+            "description",
+            "default",
+            "externalDocs",
+          ].includes(key),
       )
       .map(([key, child]) => [
         key,
@@ -114,13 +136,29 @@ function write(outDir: string, file: string, content: string): void {
   writeFileSync(path, content);
 }
 
+function reviewedTest(c: CaseRef) {
+  const title = JSON.stringify(`[${c.caseId}] revision ${String(c.revision)}`);
+  if (!c.check) return `it.todo(${title});`;
+  return `it(${title}, async () => {
+ const api=createApi({baseUrl:"http://127.0.0.1",fetch:async request=>{
+ assert.equal(request.method,"GET");
+ assert.equal(new URL(request.url).pathname,${JSON.stringify(c.check.path)});
+ return new Response(null,{status:Number(readFileSync("tests/fixture-"+${JSON.stringify(c.caseId)}+".txt","utf8"))});
+ }});
+ const {response}=await api.GET(${JSON.stringify(c.check.path)});
+ assert.equal(response.status,${String(c.check.status)});
+ });`;
+}
 const contractTests = (cases: readonly CaseRef[]): string =>
   `// Starter contract tests for reviewed cases. Replace each todo with a check that runs through the generated
 // client in ../sdk against a target you have approved. These are contract checks, not complete business E2E tests.
 import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import { createApi } from "../sdk/index.js";
 
 describe("Reviewed contract cases", () => {
-${cases.map((c) => `  it.todo(${JSON.stringify(`[${c.caseId}] revision ${String(c.revision)}`)});`).join("\n")}
+${cases.map(reviewedTest).join("\n")}
 });
 `;
 
@@ -137,7 +175,7 @@ in your own CI; no BuildProveShip account or hosted runtime is needed.
 2. \`npm run typecheck\` to confirm the SDK builds on its own.
 3. Copy \`.env.example\` to \`.env\` and fill it in on your side. Secrets come only from your environment or CI secret
    store; never commit them.
-4. \`npm test\` runs the starter tests in \`tests/\`.
+4. Set each local fixture status in \`tests/fixture-*.txt\` (default 200). The reviewed assertion is independent of the fixture. \`npm test\` runs the starter tests in \`tests/\`.
 
 ## Before you run anything against a target
 
@@ -170,6 +208,42 @@ export async function exportSdkBundle(
     throw new Error("Invalid export references");
   request = structuredClone(request);
   const doc = JSON.parse(request.specSource) as Json;
+  if (!isObject(doc.info) || doc.info.version !== request.specVersion)
+    throw new Error("Specification version mismatch");
+  const ids = new Set<string>();
+  const reviewed = z.strictObject({
+    caseId: z.string().refine((id) => !looksSecret(id)),
+    revision: z.int(),
+    check: z
+      .strictObject({
+        path: z.string().refine((path) => !looksSecret(path)),
+        status: z.int(),
+      })
+      .optional(),
+  });
+  for (const c of request.cases) {
+    if (ids.has(c.caseId.toLowerCase()) || !reviewed.safeParse(c).success)
+      throw new Error("Invalid reviewed case");
+    ids.add(c.caseId.toLowerCase());
+  }
+  for (const { check } of request.cases) {
+    if (!check) continue;
+    const item = isObject(doc.paths) ? doc.paths[check.path] : undefined;
+    const op = isObject(item) ? item.get : undefined;
+    if (
+      !/^\/[a-zA-Z0-9_-]+$/.test(check.path) ||
+      !Number.isInteger(check.status) ||
+      check.status < 200 ||
+      check.status > 599 ||
+      !isObject(op) ||
+      (isObject(item) && item.parameters) ||
+      op.parameters ||
+      op.requestBody ||
+      !isObject(op.responses) ||
+      !Object.hasOwn(op.responses, String(check.status))
+    )
+      throw new Error("Unsupported reviewed operation");
+  }
   const omissions = omissionsOf(doc);
   const spec = canonicalize(strip(doc)) ?? "";
   const types = await generateTypes(spec);
@@ -179,6 +253,9 @@ export async function exportSdkBundle(
     readdirSync(request.outDir).length
   )
     throw new Error("Export requires an empty owned directory");
+  for (const c of request.cases)
+    if (c.check)
+      write(request.outDir, `tests/fixture-${c.caseId}.txt`, "200\n");
   write(request.outDir, "sdk/paths.ts", types);
   write(request.outDir, "sdk/index.ts", clientSource);
 
@@ -202,13 +279,10 @@ export async function exportSdkBundle(
         type: "module",
         scripts: {
           typecheck: "tsc --noEmit",
-          test: "node --test --experimental-strip-types tests/",
+          test: "tsc --noEmit false --outDir dist && node --test dist/tests/contract.test.js",
         },
         dependencies: runtime,
-        devDependencies: {
-          typescript: versionOf("typescript"),
-          "@types/node": versionOf("@types/node"),
-        },
+        devDependencies: toolPins(),
       },
       null,
       2,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { looksSecret, sensitiveKey } from "../redaction.js";
 
+const fieldLimit = z.literal(128);
 const primitive = z.enum(["number", "string", "boolean", "null"]);
 const schema = z.strictObject({
   source: z.string().regex(/^[A-Za-z0-9_-]{1,30}$/),
@@ -23,7 +24,7 @@ function validate(draft: Draft) {
   if (
     !parsed.success ||
     !Object.keys(draft.fields).length ||
-    Object.keys(draft.fields).length > 128 ||
+    Object.keys(draft.fields).length > fieldLimit.value ||
     Object.keys(draft.fields).some((k) => sensitiveKey(k) || looksSecret(k))
   )
     throw new Error("Unsupported schema");
@@ -57,9 +58,27 @@ export function inferAnchor(sample: {
   );
   return validate({ source: sample.source, fields, extras: false });
 }
-export function createAnchorHistory() {
-  const versions: Draft[] = [];
+export function createAnchorHistory(
+  checkpoint: unknown = {
+    version: 1,
+    maxFields: fieldLimit.value,
+    versions: [],
+  },
+) {
+  const versions = z
+    .strictObject({
+      version: z.literal(1),
+      maxFields: fieldLimit,
+      versions: z.array(schema),
+    })
+    .parse(checkpoint)
+    .versions.map(validate);
   return {
+    checkpoint: () => ({
+      version: 1,
+      maxFields: fieldLimit.value,
+      versions: structuredClone(versions),
+    }),
     approve(draft: Draft) {
       return versions.push(validate(draft));
     },

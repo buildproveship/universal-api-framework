@@ -36,6 +36,8 @@ export function reviewPlan(input: unknown): Journey {
   const seen = new Set<string>(),
     bindings = new Set<string>();
   for (const s of parsed.data.steps) {
+    if (typeof s.expect?.value === "string" && /[$`{}]|=>/.test(s.expect.value))
+      throw new Error("Expressions unavailable");
     if (seen.has(s.id) || (s.from && !bindings.has(s.from)))
       throw new Error("Duplicate or missing prerequisite");
     if (
@@ -167,4 +169,64 @@ export async function runJourney(
     }
   }
   return results;
+}
+
+// Both editor modes commit through the same validator. Invalid edits retain the last valid plan.
+export function createEditor(input: unknown) {
+  let current = reviewPlan(input),
+    focus = 0;
+  return {
+    visual: () => structuredClone(current),
+    source: () => toSource(current),
+    edit(value: unknown) {
+      try {
+        const next =
+          typeof value === "string" ? fromSource(value) : reviewPlan(value);
+        current = next;
+        focus = Math.min(focus, current.steps.length - 1);
+        return true;
+      } catch {
+        let raw: unknown = value;
+        if (
+          typeof value === "string" &&
+          value.length <= 32768 &&
+          value.startsWith("export default ") &&
+          value.endsWith(";")
+        ) {
+          try {
+            raw = JSON.parse(value.slice(15, -1));
+          } catch {
+            return false;
+          }
+        }
+        const parsed = z
+          .object({ steps: z.array(z.unknown()).max(32) })
+          .safeParse(raw);
+        if (parsed.success) {
+          const steps = parsed.data.steps;
+          focus = steps.findIndex((_, i) => {
+            try {
+              reviewPlan({ revision: 1, steps: steps.slice(0, i + 1) });
+              return false;
+            } catch {
+              return true;
+            }
+          });
+          focus = Math.max(0, focus);
+        }
+        return false;
+      }
+    },
+    focus: () => focus,
+    navigate(key: "ArrowUp" | "ArrowDown" | "Home" | "End") {
+      const last = current.steps.length - 1;
+      focus =
+        key === "Home"
+          ? 0
+          : key === "End"
+            ? last
+            : Math.min(last, Math.max(0, focus + (key === "ArrowUp" ? -1 : 1)));
+      return focus;
+    },
+  };
 }

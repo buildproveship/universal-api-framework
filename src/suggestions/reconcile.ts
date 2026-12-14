@@ -51,3 +51,81 @@ export function reconcileSuggestions(
     .filter((id) => !nextIds.has(id));
   return { added, removed, changed, merged };
 }
+
+// One trusted TCM partition per suite. A review covers a specific source revision.
+export function reviewQueue() {
+  let rows: readonly ReviewedSuggestion[] = [];
+  let version = 0,
+    hash = "";
+  return {
+    sync(next: readonly Suggestion[]) {
+      const first = next[0];
+      if (
+        !first ||
+        !Number.isSafeInteger(first.specVersion) ||
+        first.specVersion < 1 ||
+        !/^[a-f0-9]{64}$/.test(first.specHash) ||
+        first.specVersion < version ||
+        (first.specVersion === version && hash !== first.specHash) ||
+        next.some(
+          (s) =>
+            s.specVersion !== first.specVersion ||
+            s.specHash !== first.specHash,
+        )
+      )
+        throw new Error("Invalid source revision");
+      const unique = new Map<string, Suggestion>();
+      for (const s of next) {
+        const prior = unique.get(s.suggestionId);
+        if (prior && prior.contentHash !== s.contentHash)
+          throw new Error("Conflicting proposal");
+        if ("review" in s || "edit" in s)
+          throw new Error("Unexpected review metadata");
+        unique.set(s.suggestionId, s);
+      }
+      const merged = reconcileSuggestions(
+        rows,
+        Array.from(unique.values()),
+      ).merged;
+      rows = structuredClone(
+        merged.map((s) =>
+          s.review && version !== first.specVersion
+            ? { ...s, review: { status: "stale" as const } }
+            : s,
+        ),
+      );
+      version = first.specVersion;
+      hash = first.specHash;
+      return structuredClone(rows);
+    },
+    decide(
+      id: string,
+      revision: number,
+      contentHash: string,
+      status: "approved" | "rejected",
+      assertion: string,
+    ) {
+      if (
+        revision !== version ||
+        !rows.some(
+          (r) => r.suggestionId === id && r.contentHash === contentHash,
+        )
+      )
+        throw new Error("Unknown proposal");
+      rows = rows.map((r) =>
+        r.suggestionId === id
+          ? { ...r, review: { status }, edit: { assertion } }
+          : r,
+      );
+    },
+    reviewed(revision: number) {
+      return revision === version
+        ? structuredClone(
+            rows.filter(
+              (r) => r.review?.status === "approved" && r.kind !== "gap",
+            ),
+          )
+        : [];
+    },
+  };
+}

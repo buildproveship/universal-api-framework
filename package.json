@@ -16,7 +16,7 @@
     "prepack": "pnpm run build",
     "generate": "node src/codegen/cli.ts generate",
     "generate:check": "node src/codegen/cli.ts check",
-    "test": "pnpm run build && node --test --test-concurrency=1 --test-reporter=spec dist/tests/*.test.js",
+    "test": "pnpm run build && node --test --test-concurrency=1 --test-reporter=spec dist/tests/*.test.js && vitest run --dir tests/wave",
     "perf:smoke": "node performance/run.ts --profile direct-mock --workload smoke --fixture passing",
     "perf:fixture-fail": "node performance/run.ts --profile direct-mock --workload smoke --fixture failing",
     "perf:baseline": "node performance/run.ts --profile direct-mock --workload baseline --fixture passing",
@@ -33,24 +33,27 @@
   },
   "devDependencies": {
     "@pamirascent/code-governance": "^14.32.0",
+    "@types/dockerode": "^4.0.2",
     "@types/k6": "0.54.2",
     "@types/node": "22.19.0",
+    "dockerode": "^5.0.1",
     "eslint": "10.15.0",
     "prettier": "3.10.1",
-    "typescript": "5.9.3",
     "testcontainers": "^12.2.2",
-    "dockerode": "^5.0.1",
-    "@types/dockerode": "^4.0.2"
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@apidevtools/json-schema-ref-parser": "^16.0.8",
     "@apidevtools/openapi-schemas": "2.1.0",
+    "@cucumber/gherkin": "^43.1.0",
+    "@cucumber/messages": "^35.0.0",
+    "@exodus/schemasafe": "^1.3.0",
     "canonicalize": "5.1.0",
-    "yaml": "2.9.1",
     "openapi-fetch": "^0.17.0",
     "openapi-typescript": "^7.13.0",
-    "zod": "^4.6.7",
-    "@exodus/schemasafe": "^1.3.0",
-    "@apidevtools/json-schema-ref-parser": "^16.0.8"
+    "yaml": "2.9.1",
+    "zod": "^4.6.7"
   },
   "prettier": "@pamirascent/code-governance/prettier",
   "license": "Apache-2.0",
@@ -68,6 +71,30 @@
     "./test-data-restore/v1": {
       "types": "./dist/src/test-data-restore/index.d.ts",
       "default": "./dist/src/test-data-restore/index.js"
+    },
+    "./archive/v1": {
+      "types": "./dist/src/report/archive.d.ts",
+      "default": "./dist/src/report/archive.js"
+    },
+    "./campaign/v1": {
+      "types": "./dist/src/workflows/campaign.d.ts",
+      "default": "./dist/src/workflows/campaign.js"
+    },
+    "./feature/v1": {
+      "types": "./dist/src/workflows/feature.d.ts",
+      "default": "./dist/src/workflows/feature.js"
+    },
+    "./review/v1": {
+      "types": "./dist/src/suggestions/reconcile.d.ts",
+      "default": "./dist/src/suggestions/reconcile.js"
+    },
+    "./intake/v1": {
+      "types": "./dist/src/versioning/version-store.d.ts",
+      "default": "./dist/src/versioning/version-store.js"
+    },
+    "./export/v1": {
+      "types": "./dist/src/export/export-sdk.d.ts",
+      "default": "./dist/src/export/export-sdk.js"
     },
     "./engine/v1": {
       "types": "./dist/src/workflows/engine.d.ts",

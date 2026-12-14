@@ -1,10 +1,26 @@
+import { looksSecret } from "../redaction.js";
 import { z } from "zod";
+const routingId = z.union([
+  z.uuid(),
+  z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+    .refine((v) => !looksSecret(v)),
+]);
 const config = z.strictObject({
   interval: z.union([z.literal(5), z.literal(10), z.literal(60)]),
   threshold: z.int().min(1).max(10),
   recovery: z.int().min(1).max(10),
   revision: z.int().positive(),
   settingsHash: z.string().regex(/^[a-f0-9]{64}$/),
+  routing: z
+    .strictObject({
+      customerId: routingId,
+      projectId: routingId,
+      monitorId: routingId,
+      destinationId: routingId,
+    })
+    .optional(),
   destination: z.enum(["slack", "teams", "pagerduty"]),
 });
 type Plan = z.infer<typeof config>;
@@ -25,20 +41,79 @@ interface Ports {
     destination: Plan["destination"],
     event: "incident" | "recovery",
     slot: number,
+    routing: Plan["routing"],
   ): Promise<void>;
-  canNotify(destination: Plan["destination"]): boolean;
+  canNotify(
+    destination: Plan["destination"],
+    routing: Plan["routing"],
+  ): boolean;
 }
 // One instance per approved monitor. Scheduling and destination credentials belong to the host.
-export function createMonitor(input: Plan, ports: Ports) {
+const counter = z.int().nonnegative();
+const checkpointSchema = z.strictObject({
+  version: z.literal(1),
+  plan: config,
+  history: z
+    .array(
+      z.strictObject({
+        slot: counter,
+        elapsedMs: counter,
+        status: z.enum([
+          "pass",
+          "fail",
+          "unknown",
+          "blocked",
+          "cancelled",
+          "overlap",
+        ]),
+        delivery: z.enum(["none", "failed", "delivered"]),
+      }),
+    )
+    .max(256),
+  pending: z
+    .array(
+      z.strictObject({
+        event: z.enum(["incident", "recovery"]),
+        slot: counter,
+      }),
+    )
+    .max(2),
+  last: z.int().min(-1),
+  paused: z.boolean(),
+  incident: z.boolean(),
+  failures: counter,
+  passes: counter,
+});
+interface Checkpoint {
+  version: 1;
+  plan: Plan;
+  history: Occurrence[];
+  pending: { event: "incident" | "recovery"; slot: number }[];
+  last: number;
+  paused: boolean;
+  incident: boolean;
+  failures: number;
+  passes: number;
+}
+// Checkpoints cross a trusted host boundary only, between settled ticks.
+export function createMonitor(input: Plan, ports: Ports, saved?: Checkpoint) {
   const plan = Object.freeze(config.parse(input));
-  const history: Occurrence[] = [];
-  const pending: { event: "incident" | "recovery"; slot: number }[] = [];
+  if (plan.routing) Object.freeze(plan.routing);
+  const state = checkpointSchema.optional().parse(saved);
+  if (
+    state &&
+    (!plan.routing || JSON.stringify(plan) !== JSON.stringify(state.plan))
+  )
+    throw new Error("Monitor scope mismatch");
+  const history: Occurrence[] = state?.history ?? [];
+  const pending: { event: "incident" | "recovery"; slot: number }[] =
+    state?.pending ?? [];
   let active: AbortController | undefined,
-    last = -1,
-    paused = true,
-    incident = false,
-    failures = 0,
-    passes = 0;
+    last = state?.last ?? -1,
+    paused = state?.paused ?? true,
+    incident = state?.incident ?? false,
+    failures = state?.failures ?? 0,
+    passes = state?.passes ?? 0;
   function append(row: Occurrence) {
     history.push(row);
     if (history.length > 256) history.shift();
@@ -46,6 +121,21 @@ export function createMonitor(input: Plan, ports: Ports) {
   }
   return {
     plan,
+    checkpoint(): Checkpoint {
+      if (active || !plan.routing)
+        throw new Error("Scoped idle monitor required");
+      return structuredClone({
+        version: 1,
+        plan,
+        history,
+        pending,
+        last,
+        paused,
+        incident,
+        failures,
+        passes,
+      });
+    },
     history: () => structuredClone(history),
     enable() {
       if (!ports.permitted(plan)) throw new Error("Approval unavailable");
@@ -88,6 +178,9 @@ export function createMonitor(input: Plan, ports: Ports) {
       }
       const controller = new AbortController();
       active = controller;
+      const deadline = setTimeout(() => {
+        controller.abort();
+      }, 60000);
       const start = performance.now();
       try {
         try {
@@ -97,6 +190,7 @@ export function createMonitor(input: Plan, ports: Ports) {
         }
         row.elapsedMs = Math.ceil(performance.now() - start);
         if (controller.signal.aborted) row.status = "cancelled";
+        else if (!ports.permitted(plan)) row.status = "blocked";
         failures = row.status === "fail" ? failures + 1 : 0;
         passes = row.status === "pass" ? passes + 1 : 0;
         const event = incident
@@ -117,11 +211,15 @@ export function createMonitor(input: Plan, ports: Ports) {
           if (!notification) break;
           row.delivery = "failed";
           try {
-            if (ports.canNotify(plan.destination)) {
+            if (
+              ports.permitted(plan) &&
+              ports.canNotify(plan.destination, plan.routing)
+            ) {
               await ports.send(
                 plan.destination,
                 notification.event,
                 notification.slot,
+                plan.routing,
               );
               pending.shift();
               row.delivery = "delivered";
@@ -132,6 +230,7 @@ export function createMonitor(input: Plan, ports: Ports) {
         }
         return append(row);
       } finally {
+        clearTimeout(deadline);
         active = undefined;
       }
     },
