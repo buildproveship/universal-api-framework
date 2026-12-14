@@ -56,12 +56,13 @@ const parserVersion = `json-schema-ref-parser@${
   ).version
 }`;
 
-// A NUL cannot occur in either id, so distinct scopes never share a key.
+// Tuple encoding keeps even embedded separators unambiguous.
 const keyOf = (scope: Scope): string =>
-  `${scope.tenantId}\u0000${scope.applicationId}`;
+  JSON.stringify([scope.tenantId, scope.applicationId]);
 
 export class OpenApiVersionStore {
   readonly #policy: PreflightPolicy;
+  readonly #sequence = new Map<string, number>();
   readonly #versions = new Map<string, StoredVersion[]>();
 
   constructor(policy: PreflightPolicy) {
@@ -69,6 +70,8 @@ export class OpenApiVersionStore {
   }
 
   async import(scope: Scope, request: ImportRequest): Promise<ImportResult> {
+    scope = { ...scope };
+    request = { ...request, now: new Date(request.now) };
     const validation = await validateDocumentSchema(
       request.source,
       request.format,
@@ -77,6 +80,10 @@ export class OpenApiVersionStore {
     if (validation.status === "rejected")
       return { status: "rejected", code: validation.code };
 
+    return this.#commit(scope, request);
+  }
+  // One synchronous turn per validated document. Never await between lookup and append.
+  #commit(scope: Scope, request: ImportRequest): ImportResult {
     const normalized = normalizeDocument(request.source);
     const normalizedHash = sha256(normalized);
     const list = this.#versions.get(keyOf(scope)) ?? [];
@@ -88,7 +95,7 @@ export class OpenApiVersionStore {
     const doc = JSON.parse(normalized) as Record<string, unknown>;
     const info = doc.info as { version?: unknown } | undefined;
     const version: OpenApiVersion = Object.freeze({
-      versionNumber: list.length + 1,
+      versionNumber: (this.#sequence.get(keyOf(scope)) ?? 0) + 1,
       filename: request.filename,
       declaredApiVersion: typeof info?.version === "string" ? info.version : "",
       importedAt: request.now.toISOString(),
@@ -99,6 +106,7 @@ export class OpenApiVersionStore {
       normalizationVersion: NORMALIZATION_VERSION,
     });
     const { operations, problems } = buildInventory(doc);
+    this.#sequence.set(keyOf(scope), version.versionNumber);
     this.#versions.set(keyOf(scope), [
       ...list,
       { version, operations, problems },
@@ -106,6 +114,16 @@ export class OpenApiVersionStore {
     return { status: "created", version };
   }
 
+  delete(scope: Scope, versionNumber: number) {
+    const key = keyOf(scope),
+      list = this.#versions.get(key);
+    if (!list?.some((s) => s.version.versionNumber === versionNumber))
+      return false;
+    const kept = list.filter((s) => s.version.versionNumber !== versionNumber);
+    if (kept.length) this.#versions.set(key, kept);
+    else this.#versions.delete(key);
+    return true;
+  }
   list(scope: Scope): readonly OpenApiVersion[] {
     return (this.#versions.get(keyOf(scope)) ?? []).map((s) => s.version);
   }
@@ -125,7 +143,11 @@ export class OpenApiVersionStore {
     | undefined {
     const stored = this.#find(scope, versionNumber);
     return (
-      stored && { operations: stored.operations, problems: stored.problems }
+      stored &&
+      structuredClone({
+        operations: stored.operations,
+        problems: stored.problems,
+      })
     );
   }
 
@@ -136,6 +158,8 @@ export class OpenApiVersionStore {
   }
 
   #find(scope: Scope, versionNumber: number): StoredVersion | undefined {
-    return this.#versions.get(keyOf(scope))?.[versionNumber - 1];
+    return this.#versions
+      .get(keyOf(scope))
+      ?.find((s) => s.version.versionNumber === versionNumber);
   }
 }

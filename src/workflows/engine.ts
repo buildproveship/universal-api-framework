@@ -5,7 +5,11 @@ import {
   type RunSettingsInput,
   type Scope,
 } from "../run-settings/index.js";
-import { executeRun, type RunResult } from "../run-lifecycle/executor.js";
+import {
+  executeRun,
+  exitCodeFor,
+  type RunResult,
+} from "../run-lifecycle/executor.js";
 import { createRunRegistry } from "../run-lifecycle/registry.js";
 import { runJourney, toSource, type LocalFixture } from "./journey.js";
 import { sha256 } from "../versioning/hash.js";
@@ -51,6 +55,16 @@ function authorize(
     throw new Error("Access denied");
 }
 // Authentication and approval lookup are supplied by the host, never by a suite.
+// Keep this in the trusted supervisor when replacing CI workers or portal adapters.
+const supervisors = new WeakMap<
+  object,
+  { runs: Map<string, Entry>; registry: ReturnType<typeof createRunRegistry> }
+>();
+export function createRunSupervisor() {
+  const handle = Object.freeze({ kind: "run-supervisor" as const });
+  supervisors.set(handle, { runs: new Map(), registry: createRunRegistry() });
+  return handle;
+}
 export function createLocalEngine(
   resolve: (
     scope: Scope,
@@ -58,9 +72,11 @@ export function createLocalEngine(
     revision: number,
   ) => Approved | undefined,
   bindings: BindingValidator,
+  supervisor = createRunSupervisor(),
 ) {
-  const runs = new Map<string, Entry>(),
-    registry = createRunRegistry();
+  const state = supervisors.get(supervisor);
+  if (!state) throw new Error("Unknown supervisor");
+  const { runs, registry } = state;
   function entry(identity: Access, id: string, action: "read" | "cancel") {
     const e = runs.get(id);
     if (!e) throw new Error("Access denied");
@@ -156,6 +172,8 @@ export function createLocalEngine(
       const result = await e.finished;
       authorize(identity, e.scope, "read");
       return structuredClone({
+        version: 1 as const,
+        exitCode: exitCodeFor(result.outcome),
         id,
         revision: e.revision,
         settingsHash: e.settingsHash,

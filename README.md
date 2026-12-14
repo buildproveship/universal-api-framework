@@ -8,6 +8,8 @@ This repository owns API testing across the BuildProveShip frameworks (native `f
 k6). [universal-playwright-framework](https://github.com/buildproveship/universal-playwright-framework)
 is browser-only and has no API client.
 
+See the [offline contracts and assertion map](docs/offline-contracts.md) for the packaged engine, Vitest fixtures and inactive UAT design.
+
 ## Setup and run
 
 Install k6 0.54.0 for the performance tests (`brew install k6`, the
@@ -16,23 +18,24 @@ the official apt package in CI) and the Node.js version that `package.json`
 `engines` requires (with npm), then run from the repository root:
 
 ```sh
-npm ci
-npm run check
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run prepare
+pnpm run check
 ```
 
-`npm run check` is the one command that must pass before a change merges. It runs
+`pnpm run check` is the one command that must pass before a change merges. It runs
 `typecheck` (strict TypeScript over `src`, the tests, the performance harness and
 the k6 scripts), `lint` (ESLint with type-checked typescript-eslint rules),
-`format:check` (Prettier) and `npm test`. `npm run test:full` adds `npm run test:performance` (k6), run on the Mac during testing.
+`format:check` (Prettier) and `pnpm test`. `pnpm run test:full` adds `pnpm run test:performance` (k6), run on the Mac during testing.
 
 Dependency installation needs access to the npm registry. After installation,
 type checking and smoke execution need no remote service, credentials, environment
 variables, account, Docker, or cloud infrastructure. Pull requests run the shared `ci` checks and, when the runner image files change, the path-filtered runner image build (below). The performance suites and the code-quality scan start manually only.
 
-`npm test` compiles the TypeScript and runs Node's built-in BDD test runner with
-readable Given/When/Then scenario names. `npm run build` only compiles. Generated
-JavaScript lives in the ignored `dist/` directory; `npm test` runs the compiled
-test files.
+`pnpm test` compiles the TypeScript and runs Node's built-in BDD test runner with
+readable Given/When/Then scenario names. `pnpm run build` only compiles. Generated
+JavaScript lives in the ignored `dist/` directory; `pnpm test` runs the compiled
+test files. Vitest then checks the source fixtures under `tests/wave`.
 
 ## Runner image
 
@@ -171,7 +174,7 @@ reference destinations leave the worker. Success explicitly returns
 `schemaValidated: false` and `executionAuthorized: false`; it is not import approval.
 No document-directed file reads, network requests or code execution are performed.
 
-Run `npm run typecheck` and `npm test`. The synthetic suite checks policy failures,
+Run `npm run typecheck` and `pnpm test`. The synthetic suite checks policy failures,
 UTF-8 boundaries, structural/reference bounds, unsafe YAML, duplicate/malformed
 documents, external references, secret-safe diagnostics, worker timeout cleanup,
 and zero requests to an owned loopback target. Resource regressions run in an extra
@@ -245,7 +248,7 @@ Typed TypeScript clients are generated from the OpenAPI contracts in `contracts/
 one that describes `tests/fixtures/synthetic-api.ts`; it produces `src/generated/synthetic-api/`.
 
 - `npm run generate` rewrites the committed clients. Never edit generated files.
-- `npm run generate:check` fails when committed output differs from a fresh generation; `npm test` runs the same
+- `npm run generate:check` fails when committed output differs from a fresh generation; `pnpm test` runs the same
   check, so CI fails on drift.
 - To add a contract, add an entry to `CLIENTS` in `src/codegen/cli.ts`. Private product contracts (for example
   the BuildProveShip central API) are not stored in this public repository; generate their clients in the repository
