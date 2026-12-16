@@ -29,7 +29,8 @@
     "check:arch": "bps-arch-guard",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:guardrails && pnpm run check:arch && pnpm test",
     "test:full": "pnpm run check && pnpm run test:performance",
-    "prepare": "buildproveship-hooks install"
+    "prepare": "buildproveship-hooks install",
+    "test:api-e2e": "pnpm run generate:check && pnpm run build && node --test dist/tests/api-e2e.test.js"
   },
   "devDependencies": {
     "@pamirascent/code-governance": "^14.32.0",
@@ -127,6 +128,14 @@
     "./impact/v1": {
       "types": "./dist/src/suggestions/impact.d.ts",
       "default": "./dist/src/suggestions/impact.js"
+    },
+    "./e2e/v1": {
+      "types": "./dist/src/e2e/phase-one.d.ts",
+      "default": "./dist/src/e2e/phase-one.js"
+    },
+    "./synthetic-api/v1": {
+      "types": "./dist/src/generated/synthetic-api/index.d.ts",
+      "default": "./dist/src/generated/synthetic-api/index.js"
     }
   },
   "buildproveship-hooks": {

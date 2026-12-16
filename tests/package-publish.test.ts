@@ -63,7 +63,10 @@ describe("published package shape", () => {
     writeFileSync(
       fixture,
       `import type { localClient } from "@buildproveship/api-framework/client/v1";
-import type { paths } from "../dist/src/generated/synthetic-api/index.js";
+import type { paths, operations } from "@buildproveship/api-framework/synthetic-api/v1";
+import type { CoveragePlan } from "@buildproveship/api-framework/e2e/v1";
+// @ts-expect-error -- reason: all generated operations require coverage
+const incomplete: CoveragePlan<keyof operations> = {getHealth:["API-HEALTH-001"]};
 
 declare const client: ReturnType<typeof localClient<paths>>;
 await client.GET("/health");

@@ -2,16 +2,38 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: API journey cases with stable case IDs run through the generated client and the profile fetch guard against the owned synthetic loopback API (local profile); Dev, UAT and prod-smoke profiles are configured but not exercised here.
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe } from "node:test";
 import { startSyntheticApi } from "./fixtures/synthetic-api.js";
 import type { SyntheticApi } from "./fixtures/synthetic-api.js";
-import { createApi } from "../src/generated/synthetic-api/index.js";
-import { createProfileFetch } from "../src/e2e/profile-fetch.js";
-import { CaseReport } from "../src/e2e/case-report.js";
-import { defineCase } from "../src/e2e/define-case.js";
+import {
+  createApi,
+  type components,
+  type operations,
+} from "../src/generated/synthetic-api/index.js";
+import {
+  CaseReport,
+  createProfileFetch,
+  defineCase,
+  finishPhaseOne,
+  type CoveragePlan,
+} from "../src/e2e/phase-one.js";
+
+const plan = {
+  getHealth: ["API-HEALTH-001"],
+  getWidget: ["API-WIDGET-001", "API-WIDGET-002"],
+} as const satisfies CoveragePlan<keyof operations>;
+
+function assertJson(response: Response, status: number) {
+  assert.equal(response.status, status);
+  assert.equal(
+    response.headers.get("content-type")?.split(";")[0],
+    "application/json",
+  );
+}
 
 const resultsDir = join(import.meta.dirname, "..", "..", ".e2e-results");
 
@@ -43,36 +65,63 @@ describe(
 
     after(async () => {
       await api?.close();
-      mkdirSync(resultsDir, { recursive: true });
-      writeFileSync(
-        join(resultsDir, "report.json"),
-        JSON.stringify(report.toJSON(), null, 2),
-      );
+      await finishPhaseOne(report, plan, async (payload) => {
+        await mkdir(resultsDir, { recursive: true });
+        const temporary = join(resultsDir, `report-${process.pid}.tmp`);
+        await writeFile(
+          temporary,
+          JSON.stringify(
+            {
+              ...payload,
+              commit: execFileSync("git", ["rev-parse", "HEAD"], {
+                encoding: "utf8",
+              }).trim(),
+            },
+            null,
+            2,
+          ),
+          {
+            flag: "wx",
+          },
+        );
+        await rename(temporary, join(resultsDir, "report.json"));
+      });
     });
 
-    apiCase("API-HEALTH-001", "the service reports healthy", async () => {
-      assert.equal((await client.GET("/health")).data?.status, "ok");
+    apiCase(plan.getHealth[0], "the service reports healthy", async () => {
+      const { response, data } = await client.GET("/health");
+      assertJson(response, 200);
+      assert.deepEqual(data, {
+        status: "ok",
+        source: "local-synthetic-api",
+      } satisfies components["schemas"]["Health"]);
     });
 
-    apiCase("API-WIDGET-001", "a known widget can be read", async () => {
-      assert.equal(
-        (
-          await client.GET("/widgets/{widgetId}", {
-            params: { path: { widgetId: "widget-1" } },
-          })
-        ).data?.active,
-        true,
-      );
+    apiCase(plan.getWidget[0], "a known widget can be read", async () => {
+      const widgetId = "widget-1";
+      const { response, data } = await client.GET("/widgets/{widgetId}", {
+        params: { path: { widgetId } },
+      });
+      assertJson(response, 200);
+      assert.deepEqual(data, {
+        id: widgetId,
+        name: "Synthetic widget",
+        active: true,
+      } satisfies components["schemas"]["Widget"]);
     });
 
-    it("When the suite has finished, then every case wrote a report entry with its stable ID", () => {
-      assert.deepEqual(
-        report.toJSON().results.map((r) => [r.caseId, r.status]),
-        [
-          ["API-HEALTH-001", "passed"],
-          ["API-WIDGET-001", "passed"],
-        ],
-      );
-    });
+    apiCase(
+      plan.getWidget[1],
+      "a missing widget returns the documented error",
+      async () => {
+        const { response, error } = await client.GET("/widgets/{widgetId}", {
+          params: { path: { widgetId: "missing" } },
+        });
+        assertJson(response, 404);
+        assert.deepEqual(error, {
+          error: "not_found",
+        } satisfies components["schemas"]["Error"]);
+      },
+    );
   },
 );
