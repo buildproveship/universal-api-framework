@@ -1,7 +1,7 @@
-// Test classification: unit
+// Test classification: integration
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: Phase 1 completeness, export and failure semantics.
+// Scope: Phase 1 completeness, export and failure semantics and the real subprocess results-directory guard.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { CaseReport, finishPhaseOne } from "../src/e2e/phase-one.js";
