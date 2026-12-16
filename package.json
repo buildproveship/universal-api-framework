@@ -30,7 +30,7 @@
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run check:guardrails && pnpm run check:arch && pnpm test",
     "test:full": "pnpm run check && pnpm run test:performance",
     "prepare": "buildproveship-hooks install",
-    "test:api-e2e": "pnpm run generate:check && pnpm run build && node --test dist/tests/api-e2e.test.js"
+    "test:api-e2e": "node scripts/clear-phase-one.mjs && pnpm run generate:check && pnpm run build && node --test --test-concurrency=1 dist/tests/api-e2e.test.js"
   },
   "devDependencies": {
     "@pamirascent/code-governance": "^14.32.0",

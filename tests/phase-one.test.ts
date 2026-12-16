@@ -76,3 +76,37 @@ it("rejects empty, duplicated and unplanned coverage and propagates export failu
   report.record("API-READ-002", "passed", 1);
   await assert.rejects(finishPhaseOne(report, plan, sink), /incomplete/);
 });
+
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+it("invalidates stale reports before generation and refuses redirected output", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "api-results-"));
+  t.after(() => {
+    rmSync(cwd, { recursive: true, force: true });
+  });
+  const clear = () =>
+    execFileSync(process.execPath, [resolve("scripts/clear-phase-one.mjs")], {
+      cwd,
+      stdio: "pipe",
+    });
+  clear();
+  const dir = join(cwd, ".e2e-results");
+  mkdirSync(dir);
+  const file = join(dir, "report.json");
+  writeFileSync(file, '{"passed":true}');
+  clear();
+  assert.equal(existsSync(file), false);
+  rmSync(dir, { recursive: true });
+  symlinkSync(cwd, dir, "dir");
+  assert.throws(clear, /Unsafe results directory/);
+});
