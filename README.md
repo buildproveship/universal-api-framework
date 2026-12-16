@@ -253,18 +253,25 @@ one that describes `tests/fixtures/synthetic-api.ts`; it produces `src/generated
 - To add a contract, add an entry to `CLIENTS` in `src/codegen/cli.ts`. Private product contracts (for example
   the BuildProveShip central API) are not stored in this public repository; generate their clients in the repository
   that owns them.
-- Pass the guarded fetch client (`tests/http-client.ts`) as `fetchApi` so target-safety rules still apply.
+- Pass the guarded request adapter as `fetch` so target-safety rules still apply.
 
 ## API e2e suite (profiles and case IDs)
 
-`tests/api-e2e.test.ts` runs API journey cases through a generated client. Each case has a stable ID in its title
-(`[API-<AREA>-<NNN>]`) and the run writes `.e2e-results/report.json` (profile, case ID, status, duration) for
-reporting to Test Management; the ingest adapter is separate work (RRDTM-97).
+Run `pnpm run test:api-e2e` in a clean checkout for Phase 1. It checks generator drift, builds and runs
+health, widget lookup and missing-widget cases. Require both successful command exit and a fresh
+`.e2e-results/report.json` with `passed: true` and `commit` equal to the tested SHA. Discard prior artifacts.
+
+Use `@buildproveship/api-framework/e2e/v1` to register stable cases with `defineCase` and `CaseReport`.
+Declare the plan with `as const satisfies CoveragePlan<keyof operations>` from the generated operation IDs.
+The example SDK at `@buildproveship/api-framework/synthetic-api/v1` exports `createApi` and the generated types.
+Await `finishPhaseOne(report, plan, sink)` in teardown. The Test Management sink receives the profile,
+case IDs, outcomes, durations and per-operation counts and missing IDs. It must supply authenticated
+run context for live ingestion (RRDTM-97). Failed, missing or unexpected results and export errors fail the gate.
 
 - Profiles (`src/e2e/profiles.ts`): `local` (the owned loopback fixture, exercised in CI), and `dev`, `uat` and
   `prod-smoke`, whose origins come from `API_E2E_DEV_ORIGIN`, `API_E2E_UAT_ORIGIN` and `API_E2E_PROD_SMOKE_ORIGIN`
   (plain https only). `prod-smoke` allows GET only. The remote profiles are configured but not run in CI.
-- `createProfileFetch` (`src/e2e/profile-fetch.ts`) is the `fetchApi` for generated clients: it blocks other origins
+- `createProfileFetch` (`src/e2e/profile-fetch.ts`) guards the generated client transport: it blocks other origins
   and methods before sending, never follows redirects and times out.
 - Product journeys against the BuildProveShip contract live with the product test assets, not in this generic
   framework.
