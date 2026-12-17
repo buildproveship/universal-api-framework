@@ -27,6 +27,10 @@ test("BPSRUN-144 preserves correlation IDs while hiding credentials and overlapp
     "req-" + "x".repeat(48),
   ]) {
     assert.equal(redact(id), id);
+    assert.equal(
+      redact("Bearer fixture " + id + " sk_test_synthetic"),
+      "[REDACTED] " + id + " [REDACTED]",
+    );
     assert.equal(redactHeaders({ "X-Request-ID": id })["x-request-id"], id);
   }
   assert.equal(
@@ -227,4 +231,16 @@ test("BPSRUN-146 runner uses the base path and withholds failure payloads", asyn
   }
   assert.equal(paths.length, 6);
   assert.ok(paths.every((path) => path.startsWith("/prefix/")));
+});
+
+test("BPSRUN-147 stable fingerprints for reordered shared edges through allOf/0", () => {
+  const ref = { $ref: "#/defs/allOf/0" };
+  const schema = (properties: unknown) =>
+    inventory("#/defs/root", {
+      root: { properties },
+      allOf: [{ type: "integer" }],
+    }).operations[0]?.responses["200"];
+  const forward = schema({ a: ref, b: ref });
+  assert.match(forward ?? "", /integer/);
+  assert.equal(forward, schema({ b: ref, a: ref }));
 });

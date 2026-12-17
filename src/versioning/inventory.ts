@@ -1,6 +1,8 @@
 // Operation inventory of a validated OpenAPI 3.0 document: every operation with a stable identity, its parameters,
 // request body, response schemas and authentication requirements, each traceable to a source pointer. Nothing here
 // calls the documented servers. Local references are resolved by reading the document only.
+import canonicalize from "canonicalize";
+
 interface ParameterInfo {
   readonly name: string;
   readonly in: string;
@@ -128,13 +130,12 @@ function fingerprint(
       return visit(target, depth + 1, refs + 1);
     }
     return Object.fromEntries(
-      Object.entries(node).map(([key, value]) => [
-        key,
-        visit(value, depth + 1, refs),
-      ]),
+      Object.keys(node)
+        .sort()
+        .map((key) => [key, visit(node[key], depth + 1, refs)]),
     );
   }
-  return JSON.stringify(visit(schema, 0, 0));
+  return canonicalize(visit(schema, 0, 0)) ?? "";
 }
 
 function jsonSchema(
