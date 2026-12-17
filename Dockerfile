@@ -17,6 +17,6 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN corepack enable && pnpm install --frozen-lockfile --prod --ignore-scripts && pnpm store prune
 COPY --from=build /app/dist ./dist
-RUN mkdir /out /app/.e2e-results && chown node:node /out /app/.e2e-results
+RUN mkdir /out && chown node:node /out
 USER node
 ENTRYPOINT ["node", "dist/src/runner/main.js"]

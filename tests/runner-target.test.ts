@@ -103,6 +103,8 @@ describe("Given the runner target configuration", () => {
     for (const url of [
       "https://user:pw@127.0.0.1",
       "not a url",
+      "http://127.0.0.1/?token=fixture",
+      "https://localhost/#fragment",
       "ftp://127.0.0.1",
     ]) {
       assert.throws(

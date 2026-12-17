@@ -1,6 +1,6 @@
 // Entrypoint of the one-shot API test-runner image. Inputs come from the environment (see README "Runner image").
 // Exit codes: 0 passed, 1 failures, 2 config error (including a refused target). No RR_ value other than the target
-// origin, the run id and the suite glob is ever logged.
+// origin, the run id and the suite name is ever logged.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,11 @@ const DEFAULT_OUT_DIR = "/out";
 type Env = Readonly<Record<string, string | undefined>>;
 
 interface Dependencies {
-  readonly runSuite: (suite: string, outDir: string) => Promise<Totals>;
+  readonly runSuite: (
+    suite: string,
+    outDir: string,
+    target: URL,
+  ) => Promise<Totals>;
   readonly log: (line: string) => void;
 }
 
@@ -51,7 +55,7 @@ export async function runRunner(
   log(`Run ${runId}: suite ${suite} against ${target.origin}`);
 
   const started = Date.now();
-  const totals = await dependencies.runSuite(suite, outDir);
+  const totals = await dependencies.runSuite(suite, outDir, target);
   const summary = buildSummary({
     runId,
     target,
