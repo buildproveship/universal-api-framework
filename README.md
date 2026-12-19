@@ -15,7 +15,7 @@ See the [offline contracts and assertion map](docs/offline-contracts.md) for the
 Install k6 0.54.0 for the performance tests (`brew install k6`, the
 [official packages](https://grafana.com/docs/k6/latest/set-up/install-k6/), or
 the official apt package in CI) and the Node.js version that `package.json`
-`engines` requires (with npm), then run from the repository root:
+`engines` requires (with pnpm), then run from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -176,7 +176,7 @@ reference destinations leave the worker. Success explicitly returns
 `schemaValidated: false` and `executionAuthorized: false`; it is not import approval.
 No document-directed file reads, network requests or code execution are performed.
 
-Run `npm run typecheck` and `pnpm test`. The synthetic suite checks policy failures,
+Run `pnpm run typecheck` and `pnpm test`. The synthetic suite checks policy failures,
 UTF-8 boundaries, structural/reference bounds, unsafe YAML, duplicate/malformed
 documents, external references, secret-safe diagnostics, worker timeout cleanup,
 and zero requests to an owned loopback target. Resource regressions run in an extra
@@ -201,12 +201,12 @@ version policy. Other versions, including 3.1 even when explicitly allowed by th
 caller, return `schema-version-unsupported`. Swagger Parser 13 alone accepts some
 invalid 3.1 Schema Objects; this implementation makes no 3.1 validation claim.
 
-The exact-pinned `@apidevtools/openapi-schemas` and `ajv-draft-04` (versions in
+The exact-pinned `@apidevtools/openapi-schemas` and `@exodus/schemasafe` (versions in
 `package.json`) validate the original and resolved in-memory document against the maintained OpenAPI 3.0
 schema. Original validation checks reference placement before transformation.
 Local pointers must traverse exact own properties under RFC 6901, including
 escaped tokens and canonical array indices; inherited properties and joined
-missing tokens cannot resolve. The exact-pinned `@apidevtools/swagger-parser`
+missing tokens cannot resolve. The exact-pinned `@apidevtools/json-schema-ref-parser`
 performs dereferencing with the restrictions below. Its minimum supported Node
 version, and Node's built-in TypeScript type stripping used by the performance
 harness, set the package `engines` floor. External
@@ -243,15 +243,15 @@ recovery. The same process/host memory and activation limitations described abov
 still apply. No hashes, normalization, version identity, inventory/diff, storage,
 permissions, credentials, UI or live intake are added by this stage.
 
-## Generated API clients (OpenAPI Generator)
+## Generated API clients (`openapi-typescript` / `openapi-fetch`)
 
-Typed TypeScript clients are generated from the OpenAPI contracts in `contracts/` with OpenAPI Generator
-(`typescript-fetch`, version pinned in `openapitools.json`, needs Java 11+). Today the only contract is the synthetic
+Typed TypeScript clients are generated from the OpenAPI contracts in `contracts/` with `openapi-typescript`
+and `openapi-fetch` (versions pinned in `package.json`). Today the only contract is the synthetic
 one that describes `tests/fixtures/synthetic-api.ts`; it produces `src/generated/synthetic-api/`.
 
-- `npm run generate` rewrites the committed clients. Never edit generated files.
-- `npm run generate:check` fails when committed output differs from a fresh generation; `pnpm test` runs the same
-  check, so CI fails on drift.
+- `pnpm run generate` rewrites the committed clients. Never edit generated files.
+- `pnpm run generate:check` fails when committed output differs from a fresh generation; `pnpm run test:api-e2e` runs
+  the same check before building and executing the API e2e suite (`pnpm test` does not run `generate:check`).
 - To add a contract, add an entry to `CLIENTS` in `src/codegen/cli.ts`. Private product contracts (for example
   the BuildProveShip central API) are not stored in this public repository; generate their clients in the repository
   that owns them.
@@ -296,15 +296,15 @@ target access; callers pass an already authenticated `{ tenantId, applicationId 
 Not covered: encrypted storage, retention and deletion, safe previews, linking affected cases and approvals (those
 need the Test Management contracts), and OpenAPI 3.1.
 
-## Customer SDK export (typescript-axios)
+## Customer SDK export (`openapi-typescript` / `openapi-fetch`)
 
 `exportSdkBundle` (`src/export/export-sdk.ts`) turns one validated, normalized OpenAPI version into a customer-owned
-bundle: generated Axios client (`sdk/`, pinned OpenAPI Generator), starter contract tests for the selected reviewed
+bundle: generated TypeScript `fetch` client (`sdk/`, using `openapi-typescript` and `openapi-fetch`), starter contract tests for the selected reviewed
 cases (`tests/`, `it.todo` placeholders), `.env.example` with empty placeholders, README, `omissions.json`,
 a standalone `package.json`/`tsconfig.json` and `manifest.json`.
 
 - Deterministic: the same inputs give identical files and artifact hash; the manifest records spec version and hash,
-  case references, generator and Axios versions and the artifact hash.
+  case references, generator and `openapi-fetch` versions and the artifact hash.
 - Examples and servers are stripped from the document before generation, and the specification is not copied into the
   bundle.
 - Unsupported constructs (today: `callbacks`) are listed in `omissions.json`.

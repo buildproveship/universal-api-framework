@@ -8,16 +8,19 @@ import { check, runtimeConfig } from "./platform-model.ts";
 const execute = promisify(execFile);
 const sha256 = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
+function trustedDirectories(): string[] {
+  return [
+    join(homedir(), ".docker", "bin"),
+    dirname(process.execPath),
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+  ];
+}
 /** No inherited proxy, Compose overrides, token, or application environment. */
 export function childEnvironment(image: string): NodeJS.ProcessEnv {
   return {
-    PATH: [
-      join(homedir(), ".docker", "bin"),
-      dirname(process.execPath),
-      "/usr/local/bin",
-      "/usr/bin",
-      "/bin",
-    ].join(":"),
+    PATH: trustedDirectories().join(":"),
     HOME: homedir(),
     LANG: "C",
     RR_DEV_IMAGE: image,
@@ -25,12 +28,7 @@ export function childEnvironment(image: string): NodeJS.ProcessEnv {
   };
 }
 export async function executable(name: string): Promise<string> {
-  for (const directory of [
-    join(homedir(), ".docker", "bin"),
-    dirname(process.execPath),
-    "/usr/local/bin",
-    "/usr/bin",
-  ]) {
+  for (const directory of trustedDirectories()) {
     try {
       const path = await realpath(join(directory, name));
       if ((await lstat(path)).isFile()) return path;

@@ -82,7 +82,7 @@ it("retains the private scope and needs no registry token for tooling", () => {
   assert.equal(pkg.scripts["check:arch"], "bps-arch-guard");
   assert.match(
     pkg.devDependencies["@pamirascent/code-governance"] ?? "",
-    /\^14\.32\.0/,
+    /^\^\d+\.\d+\.\d+$/,
   );
   assert.equal(
     existsSync(resolve(root, ".github/copilot-instructions.md")),

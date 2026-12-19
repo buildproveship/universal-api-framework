@@ -31,6 +31,12 @@ function reasonsFor(before: OperationInfo, after: OperationInfo): string[] {
   for (const key of beforeParams.keys()) {
     if (!afterParams.has(key)) reasons.push(`parameter ${key} removed`);
   }
+  if (!before.requestBody && after.requestBody) {
+    reasons.push("request body added");
+  }
+  if (before.requestBody && !after.requestBody) {
+    reasons.push("request body removed");
+  }
   if (
     after.requestBody &&
     !before.requestBody?.required &&

@@ -1,5 +1,6 @@
 import canonicalize from "canonicalize";
-import { createHash } from "node:crypto";
+import { parseExactOrigin } from "../net/origin-policy.js";
+import { sha256 } from "../versioning/hash.js";
 import type {
   BindingValidator,
   Problem,
@@ -43,18 +44,12 @@ function sameScope(a: Scope, b: Scope): boolean {
   return a.customerId === b.customerId && a.projectId === b.projectId;
 }
 
+function hasUnique(values: readonly string[]): boolean {
+  return new Set(values).size === values.length;
+}
+
 function isExactOrigin(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      url.origin === value &&
-      url.username === "" &&
-      url.password === ""
-    );
-  } catch {
-    return false;
-  }
+  return parseExactOrigin(value) !== undefined;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -71,7 +66,10 @@ function staticProblems(input: RunSettingsInput): Problem[] {
     found.push(problem("execution-not-approved"));
   if (input.destinations.length === 0)
     found.push(problem("destinations-missing"));
-  else if (!input.destinations.every((d) => isExactOrigin(d.origin)))
+  else if (
+    !input.destinations.every((d) => isExactOrigin(d.origin)) ||
+    !hasUnique(input.destinations.map((d) => d.origin))
+  )
     found.push(problem("destination-invalid"));
   if (input.bindings.length === 0) found.push(problem("bindings-missing"));
   if (
@@ -86,6 +84,11 @@ function staticProblems(input: RunSettingsInput): Problem[] {
     ...input.credentialRefs.map((r) => r.scope),
     ...input.dataRefs.map((r) => r.scope),
   ];
+  if (
+    !hasUnique(input.credentialRefs.map((r) => r.name)) ||
+    !hasUnique(input.dataRefs.map((r) => r.id))
+  )
+    found.push(problem("reference-out-of-scope"));
   for (const refScope of refs)
     if (!sameScope(refScope, input.scope))
       found.push(problem("reference-out-of-scope"));
@@ -115,17 +118,19 @@ export async function prepareRunSettings(
   const problems = staticProblems(input);
   if (problems.length > 0) return { ok: false, problems };
 
-  for (const binding of input.bindings) {
-    const status = await deps.bindings
-      .validate(binding, input.scope)
-      .catch(() => "unavailable" as const);
+  const statuses = await Promise.all(
+    input.bindings.map((binding) =>
+      deps.bindings
+        .validate(binding, input.scope)
+        .catch(() => "unavailable" as const),
+    ),
+  );
+  for (const status of statuses) {
     if (status !== "current") problems.push(problem(`binding-${status}`));
   }
   if (problems.length > 0) return { ok: false, problems };
 
-  const hash = createHash("sha256")
-    .update(canonicalize(input) ?? "")
-    .digest("hex");
+  const hash = sha256(canonicalize(input) ?? "");
   return {
     ok: true,
     snapshot: deepFreeze(structuredClone({ ...input, hash })),

@@ -47,6 +47,7 @@ export function admission(max: number, rate: number) {
       });
     },
     release() {
+      if (active <= 0) return;
       active--;
       drain();
     },

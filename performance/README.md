@@ -15,31 +15,31 @@ workload is required for the smoke checks below.
 
 ## Direct fixture setup
 
-Install k6 0.54.0 (see below) and use the Node.js version that `package.json` `engines` requires, and npm, in a clean
+Install k6 0.54.0 (see below) and use the Node.js version that `package.json` `engines` requires, and pnpm, in a clean
 API checkout. The harness is TypeScript that Node runs directly through its built-in
-type stripping (no build step); `npm run typecheck` checks it strictly with
+type stripping (no build step); `pnpm run typecheck` checks it strictly with
 `tsconfig.performance.json`. `workload.js` and `limits.js` stay JavaScript because
 k6 runs them; `limits.js` holds the safety ceilings that both k6 and the runner use.
 
 ```sh
-npm ci
-npm run perf:smoke
-npm run perf:fixture-fail  # expected nonzero exit
-npm run test:performance
-npm test
-npm run typecheck
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run perf:smoke
+pnpm run perf:fixture-fail  # expected nonzero exit
+pnpm run test:performance
+pnpm test
+pnpm run typecheck
 ```
 
 k6 0.54.0 must be on `PATH`: `brew install k6`, the official Grafana package, or
 the official apt package in CI. The runner refuses any other version.
-The regular `npm test` suite does not require k6 or Docker. The performance
+The regular `pnpm test` suite does not require k6 or Docker. The performance
 suite uses direct fixtures and traffic-free/mocked runtime-policy tests; it does
 not start Platform containers automatically.
 
 Direct smoke is 1 VU, 1 request/second for 2 seconds, with a 1-second timeout.
 The deliberately wrong business fixture and redirect fixture must fail. The
 redirect destination is another owned fixture and must receive zero requests.
-`npm run perf:baseline` is separately available at 2 VUs, 2 requests/second,
+`pnpm run perf:baseline` is separately available at 2 VUs, 2 requests/second,
 10 seconds and at most 20 requests. Do not treat this mock baseline as capacity
 acceptance.
 
@@ -111,8 +111,8 @@ Return to the API checkout and pass the prepared absolute source path and
 immutable image ID. Neither argument is an application URL.
 
 ```sh
-npm run perf:dev -- --platform-root "$PLATFORM_ROOT" --platform-image "$PLATFORM_IMAGE"
-npm run perf:dev:fixture-fail -- --platform-root "$PLATFORM_ROOT" --platform-image "$PLATFORM_IMAGE"
+pnpm run perf:dev -- --platform-root "$PLATFORM_ROOT" --platform-image "$PLATFORM_IMAGE"
+pnpm run perf:dev:fixture-fail -- --platform-root "$PLATFORM_ROOT" --platform-image "$PLATFORM_IMAGE"
 ```
 
 The second command deliberately expects the wrong project identity and must
@@ -121,7 +121,7 @@ successful cleanup. The real response and Platform mappings are unchanged.
 
 Dev smoke performs 2 protected configuration reads, plus one login and one
 logout: at most **4 k6 HTTP requests**, 1 VU, a 2-second workload and 1-second
-request timeouts. `npm run perf:dev:baseline -- ...` is separately available at
+request timeouts. `pnpm run perf:dev:baseline -- ...` is separately available at
 2 VUs and 2 reads/second for 9 seconds: 18 reads plus login/logout, at most 20
 requests. Configuration and script validation both enforce the absolute limits.
 

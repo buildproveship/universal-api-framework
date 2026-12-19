@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseExactOrigin } from "../net/origin-policy.js";
 import { sensitiveKey, looksSecret } from "../redaction.js";
 import { createRateLimiter } from "../run-lifecycle/rate-limit.js";
 import {
@@ -50,22 +51,33 @@ export function reviewPlan(input: unknown): Journey {
   }
   return parsed.data;
 }
-// Restrict editable code to one declarative default export. Never evaluate user code.
-export function toSource(input: unknown) {
-  return "export default " + JSON.stringify(reviewPlan(input), null, 2) + ";";
-}
-export function fromSource(source: string) {
+
+const SOURCE_PREFIX = "export default ";
+
+function parseJourneySourceJson(source: string): unknown {
   if (
     source.length > 32768 ||
-    !source.startsWith("export default ") ||
+    !source.startsWith(SOURCE_PREFIX) ||
     !source.endsWith(";")
   )
     throw new Error("Unsupported source");
+  return JSON.parse(source.slice(SOURCE_PREFIX.length, -1)) as unknown;
+}
+
+// Restrict editable code to one declarative default export. Never evaluate user code.
+export function toSource(input: unknown) {
+  return SOURCE_PREFIX + JSON.stringify(reviewPlan(input), null, 2) + ";";
+}
+export function fromSource(source: string) {
+  let parsed: unknown;
   try {
-    return reviewPlan(JSON.parse(source.slice(15, -1)));
-  } catch {
-    throw new Error("Invalid request declaration");
+    parsed = parseJourneySourceJson(source);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Unsupported source")
+      throw error;
+    throw new Error("Invalid request declaration", { cause: error });
   }
+  return reviewPlan(parsed);
 }
 
 interface Reply {
@@ -77,19 +89,25 @@ export type LocalFixture = (request: {
   method: string;
   signal: AbortSignal;
 }) => Promise<Reply>;
+export interface JourneyStepResult {
+  id: string;
+  status: "passed" | "failed" | "blocked" | "error" | "cancelled";
+  reason: string;
+  elapsedMs: number;
+}
 export async function runJourney(
   input: unknown,
   snapshot: RunSettingsSnapshot,
   origin: string,
   fixture: LocalFixture,
   signal: AbortSignal,
+  onStep?: (result: JourneyStepResult) => void,
 ) {
   const { steps } = reviewPlan(input);
   if (
     !snapshot.customerExecutionApproved ||
     snapshot.environment !== "nonproduction" ||
-    !["127.0.0.1", "[::1]"].includes(new URL(origin).hostname) ||
-    new URL(origin).origin !== origin ||
+    !parseExactOrigin(origin, { loopback: "ip-only" }) ||
     steps.some(
       (s) =>
         !approveRequest(snapshot, { url: origin + s.path, method: s.method })
@@ -99,18 +117,17 @@ export async function runJourney(
     throw new Error("Unapproved journey");
   const cancelled = () => signal.aborted;
   const values = new Map<string, string>();
-  const results: {
-    id: string;
-    status: "passed" | "failed" | "blocked" | "error" | "cancelled";
-    reason: string;
-    elapsedMs: number;
-  }[] = [];
+  const results: JourneyStepResult[] = [];
+  const record = (entry: JourneyStepResult) => {
+    results.push(entry);
+    onStep?.(entry);
+  };
   const limiter = createRateLimiter(snapshot.limits.maxRequestsPerSecond);
   let blocked = false;
   for (const s of steps) {
     const value = s.from ? values.get(s.from) : undefined;
     if (blocked || cancelled() || (s.from && !value)) {
-      results.push({
+      record({
         id: s.id,
         status: cancelled() ? "cancelled" : "blocked",
         reason: "Prerequisite unavailable",
@@ -119,8 +136,29 @@ export async function runJourney(
       blocked = true;
       continue;
     }
-    await limiter.acquire();
-    signal.throwIfAborted();
+    try {
+      await limiter.acquire(signal);
+      signal.throwIfAborted();
+    } catch {
+      if (cancelled()) {
+        record({
+          id: s.id,
+          status: "cancelled",
+          reason: "Cancelled",
+          elapsedMs: 0,
+        });
+        blocked = true;
+        continue;
+      }
+      record({
+        id: s.id,
+        status: "error",
+        reason: "Rate limiter unavailable",
+        elapsedMs: 0,
+      });
+      blocked = true;
+      continue;
+    }
     const start = performance.now();
     try {
       const reply = await fixture({
@@ -152,7 +190,7 @@ export async function runJourney(
                 : "";
       blocked = !!reason;
       if (!blocked && typeof captured === "string") values.set(s.id, captured);
-      results.push({
+      record({
         id: s.id,
         status: cancelled() ? "cancelled" : blocked ? "failed" : "passed",
         reason,
@@ -160,7 +198,7 @@ export async function runJourney(
       });
     } catch {
       blocked = true;
-      results.push({
+      record({
         id: s.id,
         status: cancelled() ? "cancelled" : "error",
         reason: "Request incomplete",
@@ -187,14 +225,9 @@ export function createEditor(input: unknown) {
         return true;
       } catch {
         let raw: unknown = value;
-        if (
-          typeof value === "string" &&
-          value.length <= 32768 &&
-          value.startsWith("export default ") &&
-          value.endsWith(";")
-        ) {
+        if (typeof value === "string") {
           try {
-            raw = JSON.parse(value.slice(15, -1));
+            raw = parseJourneySourceJson(value);
           } catch {
             return false;
           }

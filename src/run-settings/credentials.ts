@@ -18,7 +18,9 @@ export function resolveCredentials(
   >;
   const problems: Problem[] = [];
   for (const ref of snapshot.credentialRefs) {
-    const value = env[ref.source.variable];
+    const value = Object.hasOwn(env, ref.source.variable)
+      ? env[ref.source.variable]
+      : undefined;
     if (value === undefined || value === "") {
       problems.push({
         code: "credential-missing",

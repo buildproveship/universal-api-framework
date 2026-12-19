@@ -141,9 +141,11 @@ export function createLocalEngine(
                 origin,
                 fixture,
                 signal,
+                (step) => {
+                  steps.push(step);
+                },
               );
               const result = await underlying;
-              if (!signal.aborted) steps.push(...result);
               if (result.some((s) => s.status === "error"))
                 throw new Error("Fixture request failed");
               return result.every((s) => s.status === "passed")
@@ -185,7 +187,6 @@ export function createLocalEngine(
       const e = entry(identity, id, "cancel");
       await e.finished;
       await e.settled();
-      authorize(identity, e.scope, "cancel");
       registry.forget(id);
       runs.delete(id);
     },

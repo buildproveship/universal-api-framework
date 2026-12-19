@@ -17,6 +17,7 @@ import { createRequire, findPackageJSON } from "node:module";
 import { dirname, join, relative } from "node:path";
 import canonicalize from "canonicalize";
 import { sha256 } from "../versioning/hash.js";
+import { OPENAPI_METHODS } from "../versioning/inventory.js";
 
 interface CaseRef {
   readonly caseId: string;
@@ -62,16 +63,6 @@ const generatorVersion = packageMetadata.parse(
 ).version;
 // The generator does not model these; they are reported instead of silently dropped.
 const OMITTED_CONSTRUCTS = ["callbacks"] as const;
-const METHODS = [
-  "get",
-  "put",
-  "post",
-  "delete",
-  "options",
-  "head",
-  "patch",
-  "trace",
-];
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
@@ -113,7 +104,7 @@ function omissionsOf(doc: Json): Omission[] {
   const paths = isObject(doc.paths) ? doc.paths : {};
   for (const [path, item] of Object.entries(paths)) {
     if (!isObject(item)) continue;
-    for (const method of METHODS) {
+    for (const method of OPENAPI_METHODS) {
       const op = item[method];
       if (!isObject(op)) continue;
       const operationId =
