@@ -52,9 +52,11 @@ docker run --rm --read-only --tmpfs /tmp -e RR_BASE_URL=http://127.0.0.1:8080 -v
 | ------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
 | `RR_BASE_URL`             | yes                                | Target API URL (no credentials).                                          |
 | `RR_ALLOWED_TARGET_HOSTS` | yes, if the target is non-loopback | Comma-separated exact hostnames. Empty by default; wildcards are refused. |
-| `RR_SUITE`                | no                                 | Glob of compiled test files. Default `dist/tests/smoke.test.js`.          |
+| `RR_SUITE`                | no                                 | `dist/tests/smoke.test.js` (default) or `dist/tests/api-e2e.test.js`.     |
 | `RR_RUN_ID`               | no                                 | Run folder name. Default a generated UUID.                                |
 | `RR_OUT_DIR`              | no                                 | Output root. Default `/out`.                                              |
+
+Both suites send GET requests under the configured base path and expect the synthetic health and widget contract. Queries and fragments are refused. Only standalone local tests start a fixture and exercise the rejected POST. The container must be able to reach the target from its own network namespace. Mount a directory writable by the node user at /out. The API suite writes report.json there under the run ID without Git metadata.
 
 Safety rules for the target: a loopback target (`127.0.0.1`, `localhost`, `[::1]`) needs no opt-in. Any other target
 must use https and its host must match an `RR_ALLOWED_TARGET_HOSTS` entry exactly; otherwise the run exits 2 before any
@@ -272,7 +274,7 @@ run context for live ingestion (RRDTM-97). Failed, missing or unexpected results
   `prod-smoke`, whose origins come from `API_E2E_DEV_ORIGIN`, `API_E2E_UAT_ORIGIN` and `API_E2E_PROD_SMOKE_ORIGIN`
   (plain https only). `prod-smoke` allows GET only. The remote profiles are configured but not run in CI.
 - `createProfileFetch` (`src/e2e/profile-fetch.ts`) guards the generated client transport: it blocks other origins
-  and methods before sending, never follows redirects and times out.
+  and methods before sending, never follows redirects and times out. Pass it directly as `fetch` to openapi-fetch. Request bodies, headers and cancellation follow native RequestInit overrides.
 - Product journeys against the BuildProveShip contract live with the product test assets, not in this generic
   framework.
 

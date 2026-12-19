@@ -1,6 +1,8 @@
 // Operation inventory of a validated OpenAPI 3.0 document: every operation with a stable identity, its parameters,
 // request body, response schemas and authentication requirements, each traceable to a source pointer. Nothing here
 // calls the documented servers. Local references are resolved by reading the document only.
+import canonicalize from "canonicalize";
+
 interface ParameterInfo {
   readonly name: string;
   readonly in: string;
@@ -52,43 +54,89 @@ const unescapePointer = (token: string): string =>
   token.replaceAll("~1", "/").replaceAll("~0", "~");
 
 function lookup(root: Json, ref: string): unknown {
-  if (!ref.startsWith("#/")) return undefined;
+  if (!ref.startsWith("#")) return undefined;
+  let path: string;
+  try {
+    path = decodeURIComponent(ref.slice(1));
+  } catch {
+    return undefined;
+  }
+  if (path === "") return root;
+  if (!path.startsWith("/") || /~(?![01])/.test(path)) return undefined;
   let node: unknown = root;
-  for (const token of ref.slice(2).split("/").map(unescapePointer)) {
-    if (!isObject(node) || !Object.hasOwn(node, token)) return undefined;
-    node = node[token];
+  for (const token of path.slice(1).split("/").map(unescapePointer)) {
+    if (Array.isArray(node)) {
+      if (
+        !/^(0|[1-9]\d*)$/.test(token) ||
+        Number(token) >= node.length ||
+        !Object.hasOwn(node, token)
+      )
+        return undefined;
+      node = node[Number(token)];
+    } else {
+      if (!isObject(node) || !Object.hasOwn(node, token)) return undefined;
+      node = node[token];
+    }
   }
   return node;
 }
 
-/** Inlines local references so a change anywhere in a referenced schema changes the fingerprint. */
+// Follow only the envelope's own reference chain. Each media schema gets an independent traversal.
 function resolve(
   root: Json,
   node: unknown,
   pointer: string,
   problems: InventoryProblem[],
-  depth = 0,
 ): unknown {
-  if (Array.isArray(node))
-    return node.map((n) => resolve(root, n, pointer, problems, depth));
-  if (!isObject(node)) return node;
-  if (typeof node.$ref === "string") {
-    const target = lookup(root, node.$ref);
-    if (target === undefined || depth >= MAX_REF_DEPTH) {
-      problems.push({ code: "unresolved-schema", pointer });
-      return { $unresolved: node.$ref };
+  const visiting = new Set<string>();
+  while (isObject(node) && typeof node.$ref === "string") {
+    const ref: string = node.$ref;
+    if (visiting.has(ref) || visiting.size >= MAX_REF_DEPTH) {
+      node = undefined;
+      break;
     }
-    return resolve(root, target, pointer, problems, depth + 1);
+    visiting.add(ref);
+    node = lookup(root, ref);
   }
-  return Object.fromEntries(
-    Object.entries(node).map(([key, child]) => [
-      key,
-      resolve(root, child, pointer, problems, depth),
-    ]),
-  );
+  if (node === undefined && visiting.size)
+    problems.push({ code: "unresolved-schema", pointer });
+  return node;
 }
 
-const fingerprint = (value: unknown): string => JSON.stringify(value);
+// Expand each referenced object once. Keeping back edges compact also bounds JSON serialization of diamonds.
+function fingerprint(
+  root: Json,
+  schema: unknown,
+  pointer: string,
+  problems: InventoryProblem[],
+): string {
+  const expanded = new WeakSet();
+  function visit(node: unknown, depth: number, refs: number): unknown {
+    if (depth >= 256 || refs > MAX_REF_DEPTH) {
+      problems.push({ code: "unresolved-schema", pointer });
+      return null;
+    }
+    if (Array.isArray(node))
+      return node.map((child) => visit(child, depth + 1, refs));
+    if (!isObject(node)) return node;
+    if (typeof node.$ref === "string") {
+      const target = resolve(root, node, pointer, problems);
+      if (
+        target === undefined ||
+        (typeof target === "object" && target !== null && expanded.has(target))
+      )
+        return { $ref: node.$ref };
+      if (typeof target === "object" && target !== null) expanded.add(target);
+      return visit(target, depth + 1, refs + 1);
+    }
+    return Object.fromEntries(
+      Object.keys(node)
+        .sort()
+        .map((key) => [key, visit(node[key], depth + 1, refs)]),
+    );
+  }
+  return canonicalize(visit(schema, 0, 0)) ?? "";
+}
 
 function jsonSchema(
   root: Json,
@@ -99,9 +147,7 @@ function jsonSchema(
   if (!isObject(content)) return "";
   const media = content["application/json"] ?? Object.values(content)[0];
   if (!isObject(media) || media.schema === undefined) return "";
-  return fingerprint(
-    resolve(root, media.schema, `${pointer}/content`, problems),
-  );
+  return fingerprint(root, media.schema, `${pointer}/content`, problems);
 }
 
 function securityNames(requirements: unknown): string[] {

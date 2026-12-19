@@ -45,8 +45,7 @@ export interface ExportResult {
 
 const GENERATOR = "openapi-typescript";
 const require = createRequire(import.meta.url);
-const versionOf = (name: string): string =>
-  (require(`${name}/package.json`) as { version: string }).version;
+const packageMetadata = z.object({ version: z.string().min(1) });
 // Consumers install runtime dependencies only. Read the tool pins from the packed manifest.
 function toolPins() {
   const file = findPackageJSON(".", import.meta.url);
@@ -58,7 +57,9 @@ function toolPins() {
     })
     .parse(JSON.parse(readFileSync(file, "utf8"))).devDependencies;
 }
-const generatorVersion = versionOf(GENERATOR);
+const generatorVersion = packageMetadata.parse(
+  require("openapi-typescript/package.json"),
+).version;
 // The generator does not model these; they are reported instead of silently dropped.
 const OMITTED_CONSTRUCTS = ["callbacks"] as const;
 const METHODS = [
@@ -266,7 +267,11 @@ export async function exportSdkBundle(
   write(request.outDir, "sdk/paths.ts", types);
   write(request.outDir, "sdk/index.ts", clientSource);
 
-  const runtime = { "openapi-fetch": versionOf("openapi-fetch") };
+  const runtime = {
+    "openapi-fetch": packageMetadata.parse(
+      require("openapi-fetch/package.json"),
+    ).version,
+  };
   write(request.outDir, "tests/contract.test.ts", contractTests(request.cases));
   write(request.outDir, "README.md", readme(request.specVersion));
   write(request.outDir, ".env.example", "API_BASE_URL=\nAPI_TOKEN=\n");

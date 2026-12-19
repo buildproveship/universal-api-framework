@@ -118,3 +118,41 @@ test("delayed incident and recovery retain original occurrence IDs and delivery 
   await monitor.tick(900000);
   assert.deepEqual(events, ["incident0", "recovery1", "recovery1"]);
 });
+test("BPSRUN-148 late run and send rejections after pause cannot change the recorded result", async () => {
+  for (const phase of ["run", "send"]) {
+    let rejectWork: (reason: Error) => void = () => assert.fail("no operation");
+    let notify: (signal: AbortSignal) => void = () =>
+      assert.fail("missing listener");
+    const started = new Promise<AbortSignal>((resolve) => {
+      notify = resolve;
+    });
+    function wait(signal: AbortSignal) {
+      notify(signal);
+      return new Promise<never>((_resolve, reject) => {
+        rejectWork = reject;
+      });
+    }
+    const monitor = createMonitor(
+      { ...plan, threshold: 1 },
+      {
+        permitted: () => true,
+        canNotify: () => true,
+        run: (_plan, signal) =>
+          phase === "run" ? wait(signal) : Promise.resolve("fail"),
+        send: (_dest, _event, _slot, _routing, signal) => wait(signal),
+      },
+    );
+    monitor.enable();
+    const tick = monitor.tick(300000);
+    const signal = await started;
+    monitor.pause();
+    assert.ok(signal.aborted);
+    const row = await tick;
+    if (phase === "run") assert.equal(row?.status, "cancelled");
+    else assert.equal(row?.delivery, "failed");
+    const snapshot = structuredClone(monitor.history());
+    rejectWork(new Error("late failure"));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(monitor.history(), snapshot);
+  }
+});

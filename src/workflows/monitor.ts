@@ -58,6 +58,8 @@ async function bounded<T>(
 ): Promise<T> {
   signal.throwIfAborted();
   const operation = start();
+  // Observe late failures even when cancellation wins. Race the original so early failures still propagate.
+  void operation.catch(() => undefined);
   let listener: ReturnType<typeof addAbortListener> | undefined;
   const stopped = new Promise<never>((_, reject) => {
     listener = addAbortListener(signal, () => {

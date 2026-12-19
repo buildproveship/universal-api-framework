@@ -38,6 +38,10 @@ function parseTarget(value: string | undefined): URL {
   if (target.username !== "" || target.password !== "") {
     throw new RunnerConfigError("RR_BASE_URL must not contain credentials.");
   }
+  if (target.search || target.hash)
+    throw new RunnerConfigError(
+      "RR_BASE_URL must not contain a query or fragment.",
+    );
   return target;
 }
 
