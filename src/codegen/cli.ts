@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { parseArgs } from "node:util";
 
 const root = join(import.meta.dirname, "..", "..");
 // One entry per contract. Add the Test Management and TDM contracts here to follow the same pattern.
@@ -55,14 +56,36 @@ function differences(expectedDir: string, actualDir: string): string[] {
   return problems;
 }
 
-function flag(args: string[], name: string): string | undefined {
-  const index = args.indexOf(name);
-  return index === -1 ? undefined : args[index + 1];
-}
-
 async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
-  const override = flag(args, command === "check" ? "--against" : "--out");
+  if (command !== "generate" && command !== "check") {
+    process.stderr.write(
+      "Usage: cli.ts generate [--out dir] | check [--against dir]\n",
+    );
+    return 2;
+  }
+  let override: string | undefined;
+  try {
+    override =
+      command === "check"
+        ? parseArgs({
+            args,
+            options: { against: { type: "string" } },
+            strict: true,
+            allowPositionals: false,
+          }).values.against
+        : parseArgs({
+            args,
+            options: { out: { type: "string" } },
+            strict: true,
+            allowPositionals: false,
+          }).values.out;
+  } catch {
+    process.stderr.write(
+      "Usage: cli.ts generate [--out dir] | check [--against dir]\n",
+    );
+    return 2;
+  }
   for (const client of CLIENTS) {
     const scratch = mkdtempSync(join(tmpdir(), "uaf-generate-"));
     try {
@@ -72,7 +95,7 @@ async function main(argv: string[]): Promise<number> {
         rmSync(target, { recursive: true, force: true });
         cpSync(scratch, target, { recursive: true });
         process.stdout.write(`${relative(root, target)} generated\n`);
-      } else if (command === "check") {
+      } else {
         await generateInto(client.spec, scratch);
         const problems = differences(scratch, target);
         if (problems.length > 0) {
@@ -82,11 +105,6 @@ async function main(argv: string[]): Promise<number> {
           return 1;
         }
         process.stdout.write(`${relative(root, target)} is up to date\n`);
-      } else {
-        process.stderr.write(
-          "Usage: cli.ts generate [--out dir] | check [--against dir]\n",
-        );
-        return 2;
       }
     } finally {
       rmSync(scratch, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { parseExactOrigin } from "../net/origin-policy.js";
 import createClient, { type Client } from "openapi-fetch";
 import {
   approveRequest,
@@ -12,13 +13,10 @@ export function localClient<Paths extends object>(
   origin: string,
 ): Pick<Client<Paths>, "GET"> {
   const pinned = structuredClone(snapshot);
-  const url = new URL(origin);
   if (
     !pinned.customerExecutionApproved ||
     pinned.environment !== "nonproduction" ||
-    url.origin !== origin ||
-    !["http:", "https:"].includes(url.protocol) ||
-    !["127.0.0.1", "[::1]"].includes(url.hostname) ||
+    !parseExactOrigin(origin, { loopback: "ip-only" }) ||
     !pinned.destinations.some((d) => d.origin === origin)
   )
     throw new Error("Unapproved local origin");
@@ -114,7 +112,7 @@ export function pinnedOperation(
       !policy.versions.includes(client.version) ||
       !/^\/[\w/-]*$/.test(path) ||
       path.includes("//") ||
-      !/^https?:\/\/(127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin) ||
+      !parseExactOrigin(origin, { loopback: "ip-only" }) ||
       !approveRequest(settings, { url, method }).allowed ||
       !settings.credentialRefs.some(
         (r) =>

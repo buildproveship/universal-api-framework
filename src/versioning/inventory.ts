@@ -2,6 +2,11 @@
 // request body, response schemas and authentication requirements, each traceable to a source pointer. Nothing here
 // calls the documented servers. Local references are resolved by reading the document only.
 import canonicalize from "canonicalize";
+import {
+  INVALID_POINTER_ESCAPE,
+  escapePointer,
+  unescapePointer,
+} from "../shared/json-pointer.js";
 
 interface ParameterInfo {
   readonly name: string;
@@ -34,7 +39,7 @@ export interface InventoryProblem {
 
 type Json = Record<string, unknown>;
 
-const METHODS = [
+export const OPENAPI_METHODS = [
   "get",
   "put",
   "post",
@@ -43,15 +48,11 @@ const METHODS = [
   "head",
   "patch",
   "trace",
-];
+] as const;
 const MAX_REF_DEPTH = 32;
 
 const isObject = (value: unknown): value is Json =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-const escapePointer = (token: string): string =>
-  token.replaceAll("~", "~0").replaceAll("/", "~1");
-const unescapePointer = (token: string): string =>
-  token.replaceAll("~1", "/").replaceAll("~0", "~");
 
 function lookup(root: Json, ref: string): unknown {
   if (!ref.startsWith("#")) return undefined;
@@ -62,7 +63,8 @@ function lookup(root: Json, ref: string): unknown {
     return undefined;
   }
   if (path === "") return root;
-  if (!path.startsWith("/") || /~(?![01])/.test(path)) return undefined;
+  if (!path.startsWith("/") || INVALID_POINTER_ESCAPE.test(path))
+    return undefined;
   let node: unknown = root;
   for (const token of path.slice(1).split("/").map(unescapePointer)) {
     if (Array.isArray(node)) {
@@ -167,7 +169,7 @@ export function buildInventory(doc: Json): {
   const paths = isObject(doc.paths) ? doc.paths : {};
   for (const [path, item] of Object.entries(paths)) {
     if (!isObject(item)) continue;
-    for (const method of METHODS.filter((m) => isObject(item[m]))) {
+    for (const method of OPENAPI_METHODS.filter((m) => isObject(item[m]))) {
       drafts.push({
         op: item[method] as Json,
         method: method.toUpperCase(),
@@ -195,17 +197,21 @@ export function buildInventory(doc: Json): {
       const unique = declared !== undefined && counts.get(declared) === 1;
 
       const pathItem = paths[path] as Json;
-      const parameters = [pathItem.parameters, op.parameters]
-        .flatMap((list: unknown) =>
-          Array.isArray(list) ? (list as unknown[]) : [],
-        )
-        .map((p) => resolve(doc, p, `${pointer}/parameters`, problems))
-        .filter(isObject)
-        .map((p) => ({
-          name: String(p.name),
-          in: String(p.in),
-          required: p.required === true,
-        }));
+      const paramMap = new Map<string, ParameterInfo>();
+      for (const list of [pathItem.parameters, op.parameters]) {
+        if (!Array.isArray(list)) continue;
+        for (const raw of list as unknown[]) {
+          const p = resolve(doc, raw, `${pointer}/parameters`, problems);
+          if (!isObject(p)) continue;
+          const info: ParameterInfo = {
+            name: String(p.name),
+            in: String(p.in),
+            required: p.required === true,
+          };
+          paramMap.set(`${info.in}\0${info.name}`, info);
+        }
+      }
+      const parameters = [...paramMap.values()];
 
       const responses: Record<string, string> = {};
       const responseMap = isObject(op.responses) ? op.responses : {};

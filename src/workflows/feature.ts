@@ -4,6 +4,7 @@ import {
   GherkinClassicTokenMatcher,
 } from "@cucumber/gherkin";
 import { IdGenerator } from "@cucumber/messages";
+import { parseExactOrigin } from "../net/origin-policy.js";
 import { z } from "zod";
 import {
   approveRequest,
@@ -76,7 +77,10 @@ export async function simulateFeature(
     !snapshot.bindings.some((b) => b.caseId === f.scenario) ||
     snapshot.environment !== "nonproduction" ||
     !snapshot.customerExecutionApproved ||
-    !/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin) ||
+    !parseExactOrigin(origin, {
+      protocols: ["http:"],
+      loopback: "ipv4-only",
+    }) ||
     !approveRequest(snapshot, { url: origin, method: "POST" }).allowed ||
     !snapshot.dataRefs.some((d) => d.id === f.record) ||
     !snapshot.credentialRefs.some((c) => c.name === f.credential)

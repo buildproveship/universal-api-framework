@@ -52,7 +52,7 @@ export function reconcileSuggestions(
   return { added, removed, changed, merged };
 }
 
-// One trusted TCM partition per suite. A review covers a specific source revision.
+// One trusted TCM partition per suite. Unlike stateless reconcileSuggestions(), queue reviews bind to a specific source revision (specVersion + specHash): advancing specVersion marks carried-over reviews stale until re-decided.
 export function reviewQueue() {
   let rows: readonly ReviewedSuggestion[] = [];
   let version = 0,

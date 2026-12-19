@@ -64,6 +64,12 @@ export async function executeRun(
   scenarios: readonly Scenario[],
   limits: RunLimitsInput,
 ): Promise<RunResult> {
+  if (
+    !Number.isSafeInteger(limits.maxConcurrency) ||
+    limits.maxConcurrency < 1
+  ) {
+    throw new RangeError("maxConcurrency must be a positive whole number.");
+  }
   const results: { id: string; status: ScenarioStatus }[] = scenarios.map(
     (s) => ({
       id: s.id,
@@ -85,9 +91,13 @@ export async function executeRun(
   if (limits.signal?.aborted === true) onCancel();
   limits.signal?.addEventListener("abort", onCancel, { once: true });
   const stopped = new Promise<"stopped">((resolve) => {
-    stopper.signal.addEventListener("abort", () => {
-      resolve("stopped");
-    });
+    stopper.signal.addEventListener(
+      "abort",
+      () => {
+        resolve("stopped");
+      },
+      { once: true },
+    );
   });
 
   let next = 0;

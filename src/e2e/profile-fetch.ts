@@ -1,5 +1,6 @@
 // A fetch that reaches only a profile's approved origin with its allowed methods, never follows redirects and times
 // out. Every check runs before a request is sent. Pass it as `fetch` to a generated client.
+import { parseExactOrigin } from "../net/origin-policy.js";
 import type { Profile } from "./profiles.js";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -14,12 +15,10 @@ export function createProfileFetch(
     } catch {
       return Promise.reject(new TypeError("Blocked: invalid target URL."));
     }
-    if (
-      (target.protocol !== "http:" && target.protocol !== "https:") ||
-      target.origin !== profile.origin ||
-      target.username ||
-      target.password
-    ) {
+    const parsed = parseExactOrigin(target.href, {
+      requirePlainOrigin: false,
+    });
+    if (parsed?.origin !== profile.origin) {
       return Promise.reject(
         new TypeError(
           `Blocked: ${target.origin} is not the approved origin for profile ${profile.name}.`,

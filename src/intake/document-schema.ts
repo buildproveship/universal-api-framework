@@ -4,6 +4,10 @@ import { openapiV3 } from "@apidevtools/openapi-schemas";
 import RefParser from "@apidevtools/json-schema-ref-parser";
 import { isMap, isNode, isScalar, isSeq, type Document } from "yaml";
 import { reject, type SchemaValidationResult } from "./preflight.js";
+import {
+  INVALID_POINTER_ESCAPE as INVALID_ESCAPE,
+  unescapePointer as decodePointerToken,
+} from "../shared/json-pointer.js";
 
 const validate = validator(openapiV3, {
   includeErrors: true,
@@ -25,12 +29,6 @@ const COMPONENT_MAPS = [
 ] as const;
 
 const ARRAY_INDEX = /^(0|[1-9][0-9]*)$/;
-const INVALID_ESCAPE = /~(?![01])/;
-
-/** RFC 6901 reference-token unescaping (~1 before ~0). */
-function decodePointerToken(token: string): string {
-  return token.replaceAll("~1", "/").replaceAll("~0", "~");
-}
 
 // Only used after the shared preflight has rejected external references and
 // unsupported syntax. Do not use this internal module as an intake boundary.

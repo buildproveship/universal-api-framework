@@ -30,7 +30,18 @@ export async function reserveLeases(
 ): Promise<ReserveResult> {
   const leases: Record<string, string> = {};
   const blocked: { ref: string; reason: string }[] = [];
+  const seen = new Set<string>();
+  const uniqueRefs: string[] = [];
   for (const ref of refs) {
+    if (seen.has(ref)) {
+      blocked.push({ ref, reason: "lease-duplicate" });
+      continue;
+    }
+    seen.add(ref);
+    uniqueRefs.push(ref);
+  }
+  if (blocked.length > 0) return { ok: false, blocked };
+  for (const ref of uniqueRefs) {
     const reservation = await client
       .reserve(ref, scope)
       .catch(() => ({ status: "unavailable" }) as const);
@@ -55,16 +66,18 @@ export async function releaseLeases(
   outcome: LeaseOutcome,
   client: LeaseClient,
 ): Promise<LeaseReleaseReport> {
+  const entries = Object.entries(leases);
+  const outcomes = await Promise.allSettled(
+    entries.map(([, leaseId]) => client.release(leaseId, outcome)),
+  );
   const released: string[] = [];
   const unresolved: string[] = [];
-  for (const [ref, leaseId] of Object.entries(leases)) {
-    try {
-      await client.release(leaseId, outcome);
-      released.push(ref);
-    } catch {
-      unresolved.push(ref);
-    }
-  }
+  outcomes.forEach((result, index) => {
+    const entry = entries[index];
+    if (!entry) return;
+    if (result.status === "fulfilled") released.push(entry[0]);
+    else unresolved.push(entry[0]);
+  });
   return { released, unresolved };
 }
 
@@ -91,6 +104,7 @@ export async function runCleanup(
   const removed: string[] = [];
   const skipped: string[] = [];
   const unresolved: string[] = [];
+  const ownedRecords: TestRecord[] = [];
   for (const record of records) {
     const owned =
       record.createdByRun &&
@@ -100,13 +114,17 @@ export async function runCleanup(
       skipped.push(record.id);
       continue;
     }
-    try {
-      await remove(record);
-      removed.push(record.id);
-    } catch {
-      unresolved.push(record.id);
-    }
+    ownedRecords.push(record);
   }
+  const outcomes = await Promise.allSettled(
+    ownedRecords.map((record) => remove(record)),
+  );
+  outcomes.forEach((result, index) => {
+    const record = ownedRecords[index];
+    if (!record) return;
+    if (result.status === "fulfilled") removed.push(record.id);
+    else unresolved.push(record.id);
+  });
   return {
     status: unresolved.length === 0 ? "complete" : "incomplete",
     removed,

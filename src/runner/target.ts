@@ -7,7 +7,7 @@ export class RunnerConfigError extends Error {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+import { parseExactOrigin, LOOPBACK_HOSTS } from "../net/origin-policy.js";
 
 function parseAllowedHosts(value: string | undefined): readonly string[] {
   const hosts = (value ?? "")
@@ -26,17 +26,25 @@ function parseTarget(value: string | undefined): URL {
   if (value === undefined || value === "") {
     throw new RunnerConfigError("RR_BASE_URL must be set.");
   }
-  let target: URL;
-  try {
-    target = new URL(value);
-  } catch {
+  const target = parseExactOrigin(value, { requirePlainOrigin: false });
+  if (!target) {
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        throw new RunnerConfigError(
+          "RR_BASE_URL must be an http or https URL.",
+        );
+      }
+      if (parsed.username !== "" || parsed.password !== "") {
+        throw new RunnerConfigError(
+          "RR_BASE_URL must not contain credentials.",
+        );
+      }
+    } catch (error) {
+      if (error instanceof RunnerConfigError) throw error;
+      throw new RunnerConfigError("RR_BASE_URL is not a valid URL.");
+    }
     throw new RunnerConfigError("RR_BASE_URL is not a valid URL.");
-  }
-  if (target.protocol !== "http:" && target.protocol !== "https:") {
-    throw new RunnerConfigError("RR_BASE_URL must be an http or https URL.");
-  }
-  if (target.username !== "" || target.password !== "") {
-    throw new RunnerConfigError("RR_BASE_URL must not contain credentials.");
   }
   if (target.search || target.hash)
     throw new RunnerConfigError(

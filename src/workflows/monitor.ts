@@ -1,4 +1,5 @@
 import { addAbortListener } from "node:events";
+import canonicalize from "canonicalize";
 import { looksSecret } from "../redaction.js";
 import { z } from "zod";
 const routingId = z.union([
@@ -128,7 +129,7 @@ export function createMonitor(input: Plan, ports: Ports, saved?: Checkpoint) {
   const state = checkpointSchema.optional().parse(saved);
   if (state && (!plan.routing || !state.plan.routing))
     throw new Error("Scoped monitor required");
-  if (state && JSON.stringify(plan) !== JSON.stringify(state.plan))
+  if (state && canonicalize(plan) !== canonicalize(state.plan))
     throw new Error("Monitor scope mismatch");
   const history: Occurrence[] = state?.history ?? [];
   const pending: { event: "incident" | "recovery"; slot: number }[] =

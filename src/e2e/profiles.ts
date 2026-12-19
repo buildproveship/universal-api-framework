@@ -1,3 +1,5 @@
+import { parseExactOrigin } from "../net/origin-policy.js";
+
 // Environment profiles for the API e2e suite. A profile names the one origin a run may reach and the HTTP methods it
 // may use; remote origins come from the environment (never from code) and must be plain https.
 type ProfileName = "local" | "dev" | "uat" | "prod-smoke";
@@ -20,20 +22,11 @@ const REMOTE: Record<
 };
 
 function plainHttpsOrigin(value: string, variable: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new TypeError(`${variable} is not a valid origin.`);
-  }
-  if (
-    url.protocol !== "https:" ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.pathname !== "/" ||
-    url.search !== "" ||
-    url.hash !== ""
-  ) {
+  const url = parseExactOrigin(value, {
+    protocols: ["https:"],
+    requirePlainOrigin: false,
+  });
+  if (url?.pathname !== "/" || url.search !== "" || url.hash !== "") {
     throw new TypeError(
       `${variable} must be a plain https origin (no credentials, path, query or fragment).`,
     );

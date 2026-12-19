@@ -284,12 +284,14 @@ export async function startPlatformRuntime({
       "Unsafe actual ingress port",
     );
     const baseUrl = `http://127.0.0.1:${port}`;
-    const evidence = async (): Promise<PlatformEvidence> => {
+    const evidence = async (
+      cached?: OwnedResources,
+    ): Promise<PlatformEvidence> => {
       check(
         !closed && !shutdownError && !closing,
         "Runtime is no longer available",
       );
-      const actual = await resources();
+      const actual = cached ?? (await resources());
       const aggregates = await verifyRuntimeEvidence({
         actual,
         root,
@@ -310,8 +312,8 @@ export async function startPlatformRuntime({
       };
     };
     // Startup may have no login requests yet; the caller must require a positive count after workload.
-    await evidence();
-    return { baseUrl, evidence, close };
+    await evidence(owned);
+    return { baseUrl, evidence: () => evidence(), close };
   } catch (error) {
     starting = false;
     return failStartupWithSettlement(
