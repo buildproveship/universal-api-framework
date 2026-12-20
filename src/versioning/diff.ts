@@ -1,6 +1,7 @@
 // Compares two operation inventories and explains each change in plain words. Conservatively, every removed
 // operation and every changed operation is treated as breaking and needs review before its cases are used; only a
 // purely additive diff is not breaking.
+import canonicalize from "canonicalize";
 import type { OperationInfo } from "./inventory.js";
 
 interface OperationChange {
@@ -18,6 +19,32 @@ export interface InventoryDiff {
 
 const paramKey = (p: { name: string; in: string }): string =>
   `${p.name} (${p.in})`;
+
+function canonicalSecurity(
+  requirements: readonly Readonly<Record<string, readonly string[]>>[],
+): string {
+  const alternatives = requirements.map((entry) => {
+    const normalized: Record<string, string[]> = {};
+    for (const scheme of Object.keys(entry).sort()) {
+      normalized[scheme] = [...new Set(entry[scheme] ?? [])].sort();
+    }
+    return canonicalize(normalized) ?? "{}";
+  });
+  return JSON.stringify([...new Set(alternatives)].sort());
+}
+
+function securityChanged(before: OperationInfo, after: OperationInfo): boolean {
+  if (
+    before.securityRequirements !== undefined &&
+    after.securityRequirements !== undefined
+  ) {
+    return (
+      canonicalSecurity(before.securityRequirements) !==
+      canonicalSecurity(after.securityRequirements)
+    );
+  }
+  return before.security.join() !== after.security.join();
+}
 
 function reasonsFor(before: OperationInfo, after: OperationInfo): string[] {
   const reasons: string[] = [];
@@ -59,7 +86,7 @@ function reasonsFor(before: OperationInfo, after: OperationInfo): string[] {
       reasons.push(`response ${code} schema changed`);
     }
   }
-  if (before.security.join() !== after.security.join()) {
+  if (securityChanged(before, after)) {
     reasons.push("authentication requirements changed");
   }
   return reasons;

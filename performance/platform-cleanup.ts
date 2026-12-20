@@ -1,5 +1,9 @@
 import { setTimeout as pause } from "node:timers/promises";
 import {
+  classifyErrorCategory,
+  withErrorCode,
+} from "../src/shared/error-code.ts";
+import {
   settlementOf,
   withSettlement,
   type CleanupFailure,
@@ -55,15 +59,20 @@ export async function cleanupOwnedResources({
     action: () => Promise<T>,
   ): Promise<T | undefined> => {
     if (Date.now() >= deadline) {
-      failures.push({ operation, reason: "cleanup deadline exceeded" });
+      failures.push({
+        operation,
+        reason: "cleanup deadline exceeded",
+        errorCode: "ERR_CLEANUP_TIMEOUT",
+      });
       return undefined;
     }
     try {
       return await action();
-    } catch {
+    } catch (error) {
       failures.push({
         operation,
         reason: "operation failed or ownership could not be verified",
+        errorCode: `ERR_CLEANUP_${classifyErrorCategory(error).toUpperCase()}`,
       });
       return undefined;
     }
@@ -109,6 +118,7 @@ export async function cleanupOwnedResources({
           failures.push({
             operation: `${kind} removal`,
             reason: "operation failed or ownership could not be verified",
+            errorCode: "ERR_CLEANUP_MISSING_ID",
           });
           continue;
         }
@@ -190,11 +200,14 @@ export async function failStartupWithSettlement(
   if (removeTemporary) {
     try {
       await removeTemporary();
-    } catch {
+    } catch (error) {
       cleanupError = new AggregateError(
         [
           ...(cleanupError ? [cleanupError] : []),
-          new Error("Runtime temporary directory removal failed"),
+          withErrorCode(
+            new Error("Runtime temporary directory removal failed"),
+            `ERR_CLEANUP_TMP_${classifyErrorCategory(error).toUpperCase()}`,
+          ),
         ],
         "Incomplete startup cleanup",
       );

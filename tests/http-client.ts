@@ -2,6 +2,8 @@
 // Review status: Not Reviewed
 // Evidence: synthetic
 // Scope: test-only fetch client that reaches only one configured IPv4 loopback fixture origin; exercised by smoke.test.ts and target-safety.test.ts.
+import { parseExactOrigin } from "../src/net/origin-policy.js";
+
 const REQUEST_TIMEOUT_MS = 5_000;
 
 export interface LocalHttpClient {
@@ -11,14 +13,15 @@ export interface LocalHttpClient {
 export function createLocalHttpClient(
   configuredOrigin: string,
 ): LocalHttpClient {
-  const allowedOrigin = new URL(configuredOrigin);
+  const allowedOrigin = parseExactOrigin(configuredOrigin, {
+    protocols: ["http:"],
+    loopback: "ipv4-only",
+    requirePlainOrigin: false,
+  });
 
   if (
-    allowedOrigin.protocol !== "http:" ||
-    allowedOrigin.hostname !== "127.0.0.1" ||
+    !allowedOrigin ||
     allowedOrigin.port === "" ||
-    allowedOrigin.username !== "" ||
-    allowedOrigin.password !== "" ||
     allowedOrigin.pathname !== "/" ||
     allowedOrigin.search !== "" ||
     allowedOrigin.hash !== ""
@@ -31,14 +34,13 @@ export function createLocalHttpClient(
   return {
     request(input, init = {}) {
       const target = new URL(input, allowedOrigin);
+      const parsedTarget = parseExactOrigin(target.href, {
+        protocols: ["http:"],
+        loopback: "ipv4-only",
+        requirePlainOrigin: false,
+      });
 
-      if (
-        target.protocol !== "http:" ||
-        target.hostname !== "127.0.0.1" ||
-        target.origin !== allowedOrigin.origin ||
-        target.username !== "" ||
-        target.password !== ""
-      ) {
+      if (parsedTarget?.origin !== allowedOrigin.origin) {
         throw new TypeError(
           "Request destination is not the configured loopback fixture.",
         );

@@ -146,7 +146,10 @@ private overlay:
   `RR_FEATURE_TEST_PLANS=false` variable because this pinned version's
   `requireDevEnvironment` rejects that setting. The app itself already defaults
   the feature to false. The original startup failure is retained as evidence;
-  Platform source and production settings are not changed.
+  Platform source and production settings are not changed. (`RR_ENVIRONMENT`,
+  `RR_FEATURE_TEST_PLANS`, and `RR_DEV_IMAGE` follow the pinned Platform image
+  contract; any `RR_*` to `BPS_*` migration happens only alongside a matching
+  major bump of the pinned Platform image and runner contract.)
 - The unchanged TCP relay preserves the application's container authority.
   Dev requests therefore use fixed `Host: 127.0.0.1:33336`, while the connection
   URL remains the verified random host port. The app's authority and server-side

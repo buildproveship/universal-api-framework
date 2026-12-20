@@ -4,6 +4,10 @@ import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import Docker from "dockerode";
+import {
+  classifyErrorCategory,
+  withErrorCode,
+} from "../src/shared/error-code.ts";
 import { check, runtimeConfig, assertLocalContext } from "./platform-model.ts";
 const execute = promisify(execFile);
 function bounded(timeout: number, deadline?: number) {
@@ -20,17 +24,29 @@ export async function inspectCommand(
   timeout: number,
   deadline?: number,
 ) {
+  let commandTimeout: number;
+  try {
+    commandTimeout = bounded(timeout, deadline);
+  } catch {
+    throw withErrorCode(
+      new Error("Docker inspection failed"),
+      "ERR_DOCKER_INSPECT_TIMEOUT",
+    );
+  }
   try {
     return (
       await execute(docker, args, {
         env,
-        timeout: bounded(timeout, deadline),
+        timeout: commandTimeout,
         maxBuffer: 4194304,
         encoding: "utf8",
       })
     ).stdout.trim();
-  } catch {
-    throw new Error("Docker inspection failed");
+  } catch (error) {
+    throw withErrorCode(
+      new Error("Docker inspection failed"),
+      `ERR_DOCKER_INSPECT_${classifyErrorCategory(error).toUpperCase()}`,
+    );
   }
 }
 export async function dispose(
@@ -138,12 +154,23 @@ export async function startCompose(input: Launch) {
     );
     child.once("error", () => {
       clearTimeout(timer);
-      reject(new Error("Runtime worker unavailable"));
+      reject(
+        withErrorCode(
+          new Error("Runtime worker unavailable"),
+          "ERR_COMPOSE_WORKER_UNAVAILABLE",
+        ),
+      );
     });
     child.once("close", (code) => {
       clearTimeout(timer);
       if (code === 0 && !expired) resolve();
-      else reject(new Error("Isolated Compose startup failed"));
+      else
+        reject(
+          withErrorCode(
+            new Error("Isolated Compose startup failed"),
+            expired ? "ERR_COMPOSE_TIMEOUT" : "ERR_COMPOSE_EXIT",
+          ),
+        );
     });
   });
 }

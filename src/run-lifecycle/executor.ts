@@ -40,7 +40,14 @@ const EXIT_CODES: Record<RunOutcome, number> = {
   "timed-out": 4,
 };
 
-/** Distinct process exit meanings: pass, assertion failure, blocked/not run, cancellation, infrastructure. */
+/**
+ * Map a bounded lifecycle `RunOutcome` to the 5-value executor exit contract:
+ * `0` pass, `1` assertion-failure, `2` not-run, `3` cancelled, `4`
+ * infrastructure-error or timed-out.
+ *
+ * Note: intentionally distinct from `exitCodeFor(outcome: Totals | "config-error")`
+ * in `src/runner/summary.ts`, which maps CLI runner summary totals to 0..2.
+ */
 export function exitCodeFor(outcome: RunOutcome): number {
   return EXIT_CODES[outcome];
 }

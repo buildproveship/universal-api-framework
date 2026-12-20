@@ -58,7 +58,14 @@ export class SummaryCollector {
   }
 }
 
-/** 0 passed, 1 failures (or no test ran), 2 config error. */
+/**
+ * Map CLI runner test totals (or `"config-error"`) to the 3-value runner exit
+ * contract: `0` passed (at least one pass and zero failures), `1` failure or
+ * no test ran, `2` configuration error.
+ *
+ * Note: intentionally distinct from `exitCodeFor(outcome: RunOutcome)` in
+ * `src/run-lifecycle/executor.ts`, which maps lifecycle outcomes to 0..4.
+ */
 export function exitCodeFor(outcome: Totals | "config-error"): 0 | 1 | 2 {
   if (outcome === "config-error") {
     return 2;

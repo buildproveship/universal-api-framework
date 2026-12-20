@@ -14,8 +14,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import canonicalize from "canonicalize";
+import { listFiles } from "../shared/files.ts";
 import { sha256 } from "../versioning/hash.js";
 import { OPENAPI_METHODS } from "../versioning/inventory.js";
 
@@ -119,13 +120,6 @@ function omissionsOf(doc: Json): Omission[] {
   return found.sort((a, b) =>
     (a.operationId + a.construct).localeCompare(b.operationId + b.construct),
   );
-}
-
-function listFiles(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => relative(dir, join(e.parentPath, e.name)))
-    .sort();
 }
 
 function write(outDir: string, file: string, content: string): void {

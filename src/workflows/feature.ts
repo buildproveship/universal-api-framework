@@ -5,6 +5,7 @@ import {
 } from "@cucumber/gherkin";
 import { IdGenerator } from "@cucumber/messages";
 import { parseExactOrigin } from "../net/origin-policy.js";
+import { withErrorCode } from "../shared/error-code.js";
 import { z } from "zod";
 import {
   approveRequest,
@@ -31,14 +32,19 @@ export function featureText(input: Flow) {
 `;
 }
 export function readFeature(text: string) {
+  let code = "ERR_FEATURE_INVALID_SYNTAX";
   try {
-    if (text.length > 4096) throw new Error();
+    if (text.length > 4096) {
+      code = "ERR_FEATURE_TOO_LARGE";
+      throw new Error();
+    }
     const parser = new Parser(
       new AstBuilder(IdGenerator.incrementing()),
       new GherkinClassicTokenMatcher(),
     );
     const scenario = parser.parse(text).feature?.children[0]?.scenario;
     const [login, write, check] = scenario?.steps ?? [];
+    code = "ERR_FEATURE_VALIDATION_ERROR";
     const parsed = flow.parse({
       scenario: scenario?.name,
       credential: login?.text.slice("login with ".length),
@@ -46,10 +52,11 @@ export function readFeature(text: string) {
       expected: check?.text === "active is true",
     });
     if (featureText(parsed) === text) return parsed;
+    code = "ERR_FEATURE_MISMATCH";
   } catch {
-    // Parser diagnostics may echo input.
+    // Parser diagnostics may echo input; expose only a static error code.
   }
-  throw new Error("Unsupported feature");
+  throw withErrorCode(new Error("Unsupported feature"), code);
 }
 interface Ports {
   reviewVersion: number;

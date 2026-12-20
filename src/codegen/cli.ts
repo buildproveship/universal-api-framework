@@ -1,9 +1,8 @@
 import { generateTypes, clientSource } from "./client.ts";
+import { listFiles } from "../shared/files.ts";
 import {
   cpSync,
-  existsSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -28,17 +27,9 @@ async function generateInto(spec: string, outputDir: string): Promise<void> {
   writeFileSync(join(outputDir, "index.ts"), clientSource);
 }
 
-function listFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
-    .sort();
-}
-
 function differences(expectedDir: string, actualDir: string): string[] {
-  const expected = listFiles(expectedDir);
-  const actual = listFiles(actualDir);
+  const expected = listFiles(expectedDir, { allowMissing: true });
+  const actual = listFiles(actualDir, { allowMissing: true });
   const problems = [
     ...expected.filter((f) => !actual.includes(f)).map((f) => `missing: ${f}`),
     ...actual
