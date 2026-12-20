@@ -6,7 +6,51 @@
  *   maxRequestTimeoutMilliseconds: number, maxRequestCount: number }} HardLimits
  * @typedef {{ vus: number, ratePerSecond: number, durationSeconds: number,
  *   requestTimeoutMilliseconds: number, maxRequests: number }} Workload
+ * @typedef {{ enabled?: boolean, workloads?: string[], targetProtocol?: string,
+ *   targetPort?: string, targetHostAllowlist?: string[] }} TargetProfile
  */
+
+const APPROVED_PROFILES = ["direct-mock", "dev"];
+const DEV_RESERVED_PORTS = [33336, 38089];
+const LOOPBACK_TARGET_PATTERN = /^http:\/\/(127\.0\.0\.1):([0-9]{1,5})\/$/;
+
+/**
+ * Validate a k6 target URL against the owned loopback contract without Node or
+ * `URL` globals so both Node tests and k6 share one validator.
+ * @param {{ profileName: string, profile: TargetProfile | undefined,
+ *   workloadName: string, targetUrl: string, ownedPort: string | undefined }} input
+ * @returns {string | undefined}
+ */
+export function parseApprovedLoopbackOrigin(input) {
+  const { profileName, profile, workloadName, targetUrl, ownedPort } = input;
+  const isDev = profileName === "dev";
+  const match = LOOPBACK_TARGET_PATTERN.exec(targetUrl);
+  if (
+    !APPROVED_PROFILES.includes(profileName) ||
+    !profile?.enabled ||
+    !profile.workloads?.includes(workloadName) ||
+    profile.targetProtocol !== "http:" ||
+    profile.targetPort !==
+      (isDev ? "ephemeral-owned-platform" : "ephemeral-owned-fixture") ||
+    !match
+  ) {
+    return undefined;
+  }
+  const host = match[1] ?? "";
+  const portText = match[2] ?? "";
+  const port = Number(portText);
+  if (
+    !profile.targetHostAllowlist?.includes(host) ||
+    portText !== ownedPort ||
+    String(port) !== portText ||
+    (isDev ? port <= 1024 : port < 1024) ||
+    port > 65535 ||
+    (isDev && DEV_RESERVED_PORTS.includes(port))
+  ) {
+    return undefined;
+  }
+  return `http://${host}:${portText}`;
+}
 
 /** Ceilings that versioned configuration may lower but never raise. @type {Readonly<HardLimits>} */
 export const absoluteLimits = Object.freeze({

@@ -8,6 +8,7 @@ import {
   absoluteLimits,
   hardLimitsWithinCeilings,
   lifecycleRequestCount,
+  parseApprovedLoopbackOrigin,
   workloadWithinLimits,
   type HardLimits,
 } from "../../performance/limits.js";
@@ -104,5 +105,72 @@ describe("Shared performance safety ceilings", () => {
       ),
       true,
     );
+  });
+
+  it("Given k6 target inputs, then only approved owned loopback origins pass", () => {
+    const direct = profiles.profiles["direct-mock"];
+    const dev = profiles.profiles.dev;
+    assert.equal(
+      parseApprovedLoopbackOrigin({
+        profileName: "direct-mock",
+        profile: direct,
+        workloadName: "smoke",
+        targetUrl: "http://127.0.0.1:49151/",
+        ownedPort: "49151",
+      }),
+      "http://127.0.0.1:49151",
+    );
+    assert.equal(
+      parseApprovedLoopbackOrigin({
+        profileName: "direct-mock",
+        profile: direct,
+        workloadName: "smoke",
+        targetUrl: "http://127.0.0.1:1024/",
+        ownedPort: "1024",
+      }),
+      "http://127.0.0.1:1024",
+    );
+    assert.equal(
+      parseApprovedLoopbackOrigin({
+        profileName: "dev",
+        profile: dev,
+        workloadName: "dev-smoke",
+        targetUrl: "http://127.0.0.1:49152/",
+        ownedPort: "49152",
+      }),
+      "http://127.0.0.1:49152",
+    );
+    for (const [profileName, profile, workloadName, targetUrl, ownedPort] of [
+      ["dev", dev, "dev-smoke", "http://127.0.0.1:1024/", "1024"],
+      ["dev", dev, "dev-smoke", "http://127.0.0.1:33336/", "33336"],
+      ["dev", dev, "dev-smoke", "http://127.0.0.1:38089/", "38089"],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:49151", "49151"],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:08080/", "08080"],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:1023/", "1023"],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:65536/", "65536"],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:49151/", "49150"],
+      ["direct-mock", direct, "smoke", "http://localhost:49151/", "49151"],
+      [
+        "direct-mock",
+        direct,
+        "smoke",
+        "http://user:pass@127.0.0.1:49151/",
+        "49151",
+      ],
+      ["direct-mock", direct, "smoke", "http://127.0.0.1:49151/?a=1", "49151"],
+      ["unknown", direct, "smoke", "http://127.0.0.1:49151/", "49151"],
+    ] as const) {
+      assert.equal(
+        parseApprovedLoopbackOrigin({
+          profileName,
+          profile,
+          workloadName,
+          targetUrl,
+          ownedPort,
+        }),
+        undefined,
+        `${profileName} ${targetUrl} (${ownedPort})`,
+      );
+    }
   });
 });

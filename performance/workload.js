@@ -4,6 +4,7 @@ import { Counter } from "k6/metrics";
 import {
   hardLimitsWithinCeilings,
   lifecycleRequestCount,
+  parseApprovedLoopbackOrigin,
   workloadWithinLimits,
 } from "./limits.js";
 
@@ -35,9 +36,6 @@ const isDev = profileName === "dev";
 const lifecycleRequests = lifecycleRequestCount(profileName);
 const workloadName = __ENV.PERF_WORKLOAD ?? "";
 const workload = profileConfig.workloads[workloadName];
-const target = /^http:\/\/(127\.0\.0\.1):([0-9]{1,5})\/$/.exec(
-  __ENV.PERF_TARGET || "",
-);
 const expectedVersion = "1";
 
 if (!workload) {
@@ -46,27 +44,23 @@ if (!workload) {
   );
 }
 
-if (
-  !["direct-mock", "dev"].includes(profileName) ||
-  !profile?.enabled ||
-  !profile.workloads?.includes(workloadName) ||
-  profile.targetProtocol !== "http:" ||
-  profile.targetPort !==
-    (isDev ? "ephemeral-owned-platform" : "ephemeral-owned-fixture") ||
-  !target ||
-  !profile.targetHostAllowlist?.includes(target[1] ?? "") ||
-  target[2] !== __ENV.PERF_OWNED_PORT ||
-  String(Number(target[2])) !== target[2] ||
-  Number(target[2]) < 1024 ||
-  Number(target[2]) > 65535 ||
-  (isDev && [33336, 38089].includes(Number(target[2])))
-) {
+const targetOrigin = parseApprovedLoopbackOrigin({
+  profileName,
+  profile,
+  workloadName,
+  targetUrl: __ENV.PERF_TARGET || "",
+  ownedPort: __ENV.PERF_OWNED_PORT,
+});
+
+if (!targetOrigin) {
   throw new Error(
     "Target is not an approved owned loopback runtime; no requests were sent.",
   );
 }
 
-const targetOrigin = `http://${target[1]}:${target[2]}`;
+// Narrowed alongside workload validation above for handleSummary's later summary phase.
+const profileEnvironment = profile?.environment;
+const mockBoundaries = profile?.mockBoundaries;
 
 if (!hardLimitsWithinCeilings(profileConfig.hardLimits)) {
   throw new Error(
@@ -82,8 +76,6 @@ if (
   );
 }
 const { durationSeconds: duration, requestTimeoutMilliseconds } = workload;
-// Narrowed once here; handleSummary runs later in k6's summary phase.
-const { environment: profileEnvironment, mockBoundaries } = profile;
 
 const completedChecks = new Counter("business_checks");
 const applicationRequests = new Counter("application_requests");

@@ -1,17 +1,16 @@
 // Entrypoint of the one-shot API test-runner image. Inputs come from the environment (see README "Runner image").
-// Exit codes: 0 passed, 1 failures, 2 config error (including a refused target). No RR_ value other than the target
+// Exit codes: 0 passed, 1 failures, 2 config error (including a refused target). No BPS_/RR_ value other than the target
 // origin, the run id and the suite name is ever logged.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readRunnerSetting, type RunnerEnv } from "./env.js";
 import { runSuite } from "./suite.js";
 import { buildSummary, exitCodeFor, type Totals } from "./summary.js";
 import { resolveRunnerTarget, RunnerConfigError } from "./target.js";
 
 const DEFAULT_SUITE = "dist/tests/smoke.test.js";
 const DEFAULT_OUT_DIR = "/out";
-
-type Env = Readonly<Record<string, string | undefined>>;
 
 interface Dependencies {
   readonly runSuite: (
@@ -22,15 +21,20 @@ interface Dependencies {
   readonly log: (line: string) => void;
 }
 
-function valueOrDefault(value: string | undefined, fallback: string): string {
-  return value === undefined || value === "" ? fallback : value;
-}
-
 export async function runRunner(
-  env: Env,
+  env: RunnerEnv,
   dependencies: Dependencies = { runSuite, log: console.log },
 ): Promise<0 | 1 | 2> {
   const { log } = dependencies;
+  const baseUrlSetting = readRunnerSetting(env, "BPS_BASE_URL", "RR_BASE_URL");
+  const allowedHostsSetting = readRunnerSetting(
+    env,
+    "BPS_ALLOWED_TARGET_HOSTS",
+    "RR_ALLOWED_TARGET_HOSTS",
+  );
+  const runIdSetting = readRunnerSetting(env, "BPS_RUN_ID", "RR_RUN_ID");
+  const suiteSetting = readRunnerSetting(env, "BPS_SUITE", "RR_SUITE");
+  const outDirSetting = readRunnerSetting(env, "BPS_OUT_DIR", "RR_OUT_DIR");
   let target: URL;
   try {
     target = resolveRunnerTarget(env);
@@ -41,16 +45,31 @@ export async function runRunner(
     }
     throw error;
   }
-  const runId = valueOrDefault(env.RR_RUN_ID, randomUUID());
-  const suite = valueOrDefault(env.RR_SUITE, DEFAULT_SUITE);
+  const deprecatedKeys = [
+    baseUrlSetting.deprecatedKey,
+    allowedHostsSetting.deprecatedKey,
+    runIdSetting.deprecatedKey,
+    suiteSetting.deprecatedKey,
+    outDirSetting.deprecatedKey,
+  ].filter((key): key is string => key !== undefined);
+  if (deprecatedKeys.length > 0) {
+    log(
+      `Deprecated env var(s) in use (${deprecatedKeys.join(", ")}); migrate to BPS_* names.`,
+    );
+  }
+  const runId = runIdSetting.value ?? randomUUID();
+  const suite = suiteSetting.value ?? DEFAULT_SUITE;
   if (
+    outDirSetting.value === "" ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/.test(runId) ||
     ![DEFAULT_SUITE, "dist/tests/api-e2e.test.js"].includes(suite)
   ) {
-    log("Config error: invalid run reference or unapproved suite.");
+    log(
+      "Config error: invalid run reference, output directory, or unapproved suite.",
+    );
     return 2;
   }
-  const outDir = join(valueOrDefault(env.RR_OUT_DIR, DEFAULT_OUT_DIR), runId);
+  const outDir = join(outDirSetting.value ?? DEFAULT_OUT_DIR, runId);
   mkdirSync(outDir, { recursive: true });
   log(`Run ${runId}: suite ${suite} against ${target.origin}`);
 

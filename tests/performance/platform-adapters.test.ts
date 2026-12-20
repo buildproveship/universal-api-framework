@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { once } from "node:events";
 import { verifySource, executable } from "../../performance/platform-source.ts";
 import { dispose } from "../../performance/platform-engine.ts";
@@ -186,5 +186,36 @@ test("M8 inspectCommand and cleanupOwnedResources attach static secret-safe erro
       );
       return true;
     },
+  );
+});
+
+test("M9 executable supports BPS_DOCKER_BIN override inside trusted directories and fails closed on invalid paths", async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "docker-bin-")));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const fakeDocker = join(dir, "docker");
+  writeFileSync(fakeDocker, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const trustedDir = dirname(process.execPath);
+  assert.equal(
+    await executable("docker", process.execPath),
+    realpathSync(process.execPath),
+  );
+  await assert.rejects(executable("docker", fakeDocker), /trusted directory/);
+  await assert.rejects(
+    executable("docker", join(`${trustedDir}-evil`, "docker")),
+    /trusted directory/,
+  );
+  await assert.rejects(
+    executable("docker", join(trustedDir, "..", "tmp", "docker")),
+    /trusted directory/,
+  );
+  await assert.rejects(
+    executable("docker", "relative/docker"),
+    /absolute path/,
+  );
+  await assert.rejects(executable("docker", dir), /trusted directory/);
+  await assert.rejects(
+    executable("docker", join(trustedDir, "missing-docker")),
   );
 });

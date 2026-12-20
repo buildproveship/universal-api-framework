@@ -11,10 +11,11 @@ import {
   readFileSync,
   rmSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { exportSdkBundle } from "../src/export/export-sdk.js";
 import type { ExportRequest } from "../src/export/export-sdk.js";
+import { listFiles } from "../src/shared/files.js";
 import { normalizeDocument, sha256 } from "../src/versioning/hash.js";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -76,13 +77,6 @@ const request = (outDir: string, source = document()): ExportRequest => ({
   cases: [{ caseId: "API-WIDGET-001", revision: 3 }],
   outDir,
 });
-
-function listFiles(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => relative(dir, join(e.parentPath, e.name)))
-    .sort();
-}
 
 describe(
   "Given an SDK export of a synthetic document",
