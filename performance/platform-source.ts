@@ -1,9 +1,17 @@
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { readFile, realpath, lstat, readdir } from "node:fs/promises";
+import {
+  access,
+  constants,
+  readFile,
+  realpath,
+  lstat,
+  readdir,
+} from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
+import { readDockerBinEnv } from "./env.ts";
 import { check, runtimeConfig } from "./platform-model.ts";
 const execute = promisify(execFile);
 const sha256 = (bytes: Buffer) =>
@@ -27,7 +35,20 @@ export function childEnvironment(image: string): NodeJS.ProcessEnv {
     DOCKER_CLI_HINTS: "false",
   };
 }
-export async function executable(name: string): Promise<string> {
+export async function executable(
+  name: string,
+  dockerBin = name === "docker" ? readDockerBinEnv() : undefined,
+): Promise<string> {
+  if (name === "docker" && dockerBin !== undefined) {
+    check(isAbsolute(dockerBin), "BPS_DOCKER_BIN must be an absolute path");
+    const path = await realpath(dockerBin);
+    check(
+      (await lstat(path)).isFile(),
+      "BPS_DOCKER_BIN must point to an executable file",
+    );
+    await access(path, constants.X_OK);
+    return path;
+  }
   for (const directory of trustedDirectories()) {
     try {
       const path = await realpath(join(directory, name));

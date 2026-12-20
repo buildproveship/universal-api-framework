@@ -143,10 +143,13 @@ test("missing binding blocks dependent call and cancellation keeps honest outcom
   }
 });
 test("only reviewed suites and safe run references reach the runner, skips alone fail", async () => {
-  for (const options of [{ RR_SUITE: "unknown" }, { RR_RUN_ID: "../outside" }])
+  for (const options of [
+    { BPS_SUITE: "unknown" },
+    { BPS_RUN_ID: "../outside" },
+  ])
     assert.equal(
       await runRunner(
-        { RR_BASE_URL: origin, ...options },
+        { BPS_BASE_URL: origin, ...options },
         { log: () => undefined, runSuite: () => Promise.reject(new Error()) },
       ),
       2,

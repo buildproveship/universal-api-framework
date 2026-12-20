@@ -18,7 +18,12 @@ import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { executeRun } from "../src/run-lifecycle/executor.js";
-import { reserveLeases } from "../src/run-settings/data.js";
+import {
+  releaseLeases,
+  reserveLeases,
+  runCleanup,
+} from "../src/run-settings/data.js";
+import { prepareRunSettings } from "../src/run-settings/settings.js";
 import type { RunSettingsInput } from "../src/run-settings/types.js";
 import { raceWithAbort } from "../src/shared/abort.js";
 import {
@@ -29,12 +34,17 @@ import { listFiles } from "../src/shared/files.js";
 import { diffInventories } from "../src/versioning/diff.js";
 import { buildInventory } from "../src/versioning/inventory.js";
 import { admission } from "../src/workflows/admission.js";
+import { pinnedOperation } from "../src/workflows/client.js";
 import {
   createLocalEngine,
   createRunSupervisor,
   type Access,
 } from "../src/workflows/engine.js";
-import { featureText, readFeature } from "../src/workflows/feature.js";
+import {
+  featureText,
+  readFeature,
+  simulateFeature,
+} from "../src/workflows/feature.js";
 
 const origin = "http://127.0.0.1:4010";
 const journey = {
@@ -428,6 +438,126 @@ describe("M8 secret-safe structured error codes", () => {
         },
       );
     }
+  });
+
+  it("preserves exact frozen return shapes and withholds secrets in pinnedOperation, releaseLeases, runCleanup, and simulateFeature", async () => {
+    const scope = { customerId: "c1", projectId: "p1" };
+    const ready = await prepareRunSettings(
+      {
+        ...makeSettings("c1", "p1"),
+        destinations: [{ origin, methods: ["GET", "POST"] }],
+        credentialRefs: [
+          {
+            name: "session",
+            scope,
+            source: { kind: "env", variable: "SESSION" },
+          },
+        ],
+        dataRefs: [{ id: "widget", scope }],
+        bindings: [
+          {
+            caseId: "widgets",
+            caseRevision: 1,
+            recipeId: "recipe",
+            recipeRevision: 1,
+            dataRevision: 1,
+          },
+        ],
+      },
+      { bindings: { validate: () => Promise.resolve("current") } },
+    );
+    assert.equal(ready.ok, true);
+    const hash = "a".repeat(64);
+    const call = pinnedOperation(
+      {
+        hash,
+        versions: ["1.0.0"],
+        origin,
+        method: "GET",
+        path: "/health",
+        credential: "session",
+      },
+      ready.snapshot,
+    );
+    const okRes = await call({ hash, version: "1.0.0" }, () =>
+      Promise.resolve(200),
+    );
+    assert.deepEqual(Object.keys(okRes), ["status"]);
+    assert.equal(okRes.status, 200);
+    const errRes = await call({ hash, version: "1.0.0" }, () =>
+      Promise.reject(new Error("Bearer sk_test_secret_value")),
+    );
+    assert.deepEqual(Object.keys(errRes), ["status"]);
+    assert.equal(errRes.status, "uncertain");
+    assert.doesNotMatch(JSON.stringify(errRes), /sk_test_secret_value|Bearer/);
+    const outOfRangeRes = await call({ hash, version: "1.0.0" }, () =>
+      Promise.resolve(999),
+    );
+    assert.deepEqual(outOfRangeRes, { status: "uncertain" });
+
+    const releaseReport = await releaseLeases(
+      { r1: "l1", r2: "l2" },
+      "failed",
+      {
+        reserve: () => Promise.resolve({ status: "missing" }),
+        release: (id) =>
+          id === "l2"
+            ? Promise.reject(new Error("Bearer sk_test_secret_value"))
+            : Promise.resolve(),
+      },
+    );
+    assert.deepEqual(Object.keys(releaseReport), ["released", "unresolved"]);
+    assert.deepEqual(releaseReport, { released: ["r1"], unresolved: ["r2"] });
+    assert.doesNotMatch(
+      JSON.stringify(releaseReport),
+      /sk_test_secret_value|Bearer/,
+    );
+
+    const cleanupReport = await runCleanup(
+      [{ id: "o1", ownerScope: scope, createdByRun: true }],
+      scope,
+      () => Promise.reject(new Error("Bearer sk_test_secret_value")),
+    );
+    assert.deepEqual(Object.keys(cleanupReport), [
+      "status",
+      "removed",
+      "skipped",
+      "unresolved",
+    ]);
+    assert.deepEqual(cleanupReport, {
+      status: "incomplete",
+      removed: [],
+      skipped: [],
+      unresolved: ["o1"],
+    });
+    assert.doesNotMatch(
+      JSON.stringify(cleanupReport),
+      /sk_test_secret_value|Bearer/,
+    );
+
+    const featureOutcome = await simulateFeature(
+      featureText({
+        scenario: "widgets",
+        credential: "session",
+        record: "widget",
+        expected: true,
+      }),
+      ready.snapshot,
+      origin,
+      {
+        reviewVersion: 1,
+        leaseVersion: 1,
+        lease: {
+          reserve: () => Promise.resolve({ status: "reserved", leaseId: "l1" }),
+          release: () => Promise.resolve(),
+        },
+        env: { SESSION: "sk_test_secret_value" },
+        simulate: () =>
+          Promise.reject(new Error("Bearer sk_test_secret_value")),
+      },
+      new AbortController().signal,
+    );
+    assert.equal(featureOutcome, "error");
   });
 });
 

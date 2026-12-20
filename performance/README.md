@@ -47,7 +47,10 @@ acceptance.
 
 Use a separate disposable Platform checkout, supported Node 24 LTS for package
 preparation, and Docker/Compose with a local Unix-socket context. Compose must
-support `!override` tags. Do not build in a shared preview checkout.
+support `!override` tags. Do not build in a shared preview checkout. If the
+`docker` executable lives outside the standard trusted directories (`~/.docker/bin`,
+the Node binary directory, `/usr/local/bin`, `/usr/bin`, `/bin`), set
+`BPS_DOCKER_BIN` to its absolute path (invalid or missing overrides fail closed).
 
 The exact source revision, source tree, dependency-lock digest and WireMock image
 are versioned in [`config/platform-runtime.json`](config/platform-runtime.json).

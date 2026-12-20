@@ -45,30 +45,30 @@ runner. Build it with the GitHub Packages token as a BuildKit secret (never a bu
 
 ```sh
 docker build --secret id=npmrc,src=$HOME/.npmrc -t api-runner .
-docker run --rm --read-only --tmpfs /tmp -e RR_BASE_URL=http://127.0.0.1:8080 -v "$PWD/out:/out" api-runner
+docker run --rm --read-only --tmpfs /tmp -e BPS_BASE_URL=http://127.0.0.1:8080 -v "$PWD/out:/out" api-runner
 ```
 
-| Env var                   | Required                           | Meaning                                                                   |
-| ------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
-| `RR_BASE_URL`             | yes                                | Target API URL (no credentials).                                          |
-| `RR_ALLOWED_TARGET_HOSTS` | yes, if the target is non-loopback | Comma-separated exact hostnames. Empty by default; wildcards are refused. |
-| `RR_SUITE`                | no                                 | `dist/tests/smoke.test.js` (default) or `dist/tests/api-e2e.test.js`.     |
-| `RR_RUN_ID`               | no                                 | Run folder name. Default a generated UUID.                                |
-| `RR_OUT_DIR`              | no                                 | Output root. Default `/out`.                                              |
+| Env var                    | Deprecated alias          | Required                           | Meaning                                                                   |
+| -------------------------- | ------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
+| `BPS_BASE_URL`             | `RR_BASE_URL`             | yes                                | Target API URL (no credentials).                                          |
+| `BPS_ALLOWED_TARGET_HOSTS` | `RR_ALLOWED_TARGET_HOSTS` | yes, if the target is non-loopback | Comma-separated exact hostnames. Empty by default; wildcards are refused. |
+| `BPS_SUITE`                | `RR_SUITE`                | no                                 | `dist/tests/smoke.test.js` (default) or `dist/tests/api-e2e.test.js`.     |
+| `BPS_RUN_ID`               | `RR_RUN_ID`               | no                                 | Run folder name. Default a generated UUID.                                |
+| `BPS_OUT_DIR`              | `RR_OUT_DIR`              | no                                 | Output root. Default `/out`.                                              |
 
-Migration plan: the `RR_*` variable names remain active for backwards compatibility with existing runner callers; migrating them to `BPS_*` aliases/defaults is planned for a future breaking major CLI release (not renamed in minor debt batches).
+Backward compatibility: each `BPS_*` variable takes precedence; the corresponding deprecated `RR_*` alias is consulted only when the `BPS_*` variable is unset or empty, and logs a deprecation notice naming the variable (never its value). The separate pinned Platform image variables (`RR_ENVIRONMENT`, `RR_FEATURE_TEST_PLANS`, `RR_DEV_IMAGE`) documented in `performance/README.md` follow the external Platform image contract and remain unchanged until that pinned image bumps.
 
 Both suites send GET requests under the configured base path and expect the synthetic health and widget contract. Queries and fragments are refused. Only standalone local tests start a fixture and exercise the rejected POST. The container must be able to reach the target from its own network namespace. Mount a directory writable by the node user at /out. The API suite writes report.json there under the run ID without Git metadata.
 
 Safety rules for the target: a loopback target (`127.0.0.1`, `localhost`, `[::1]`) needs no opt-in. Any other target
-must use https and its host must match an `RR_ALLOWED_TARGET_HOSTS` entry exactly; otherwise the run exits 2 before any
-request. Tokens are read from the environment only and are never logged.
+must use https and its host must match a `BPS_ALLOWED_TARGET_HOSTS` (or deprecated `RR_ALLOWED_TARGET_HOSTS`) entry
+exactly; otherwise the run exits 2 before any request. Tokens are read from the environment only and are never logged.
 
-Output: `$RR_OUT_DIR/$RR_RUN_ID/` holds `junit.xml`, `spec.txt` and `summary.json` (totals, duration, target origin only).
+Output: `$BPS_OUT_DIR/$BPS_RUN_ID/` holds `junit.xml`, `spec.txt` and `summary.json` (totals, duration, target origin only).
 Exit codes: `0` passed, `1` failures (or no test ran), `2` config error (including a refused target).
 
 The image runs as the non-root `node` user, is compatible with a read-only root filesystem (it writes only to `/tmp` and
-`RR_OUT_DIR`) and pins `node:24-bookworm-slim` by digest. The image is built and scanned locally on the Mac during testing.
+`BPS_OUT_DIR`, default `/out`) and pins `node:24-bookworm-slim` by digest. The image is built and scanned locally on the Mac during testing.
 
 ## What the smoke tests prove
 

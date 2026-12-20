@@ -188,3 +188,19 @@ test("M8 inspectCommand and cleanupOwnedResources attach static secret-safe erro
     },
   );
 });
+
+test("M9 executable supports BPS_DOCKER_BIN override and fails closed on invalid paths", async (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "docker-bin-")));
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const fakeDocker = join(dir, "docker");
+  writeFileSync(fakeDocker, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  assert.equal(await executable("docker", fakeDocker), fakeDocker);
+  await assert.rejects(
+    executable("docker", "relative/docker"),
+    /absolute path/,
+  );
+  await assert.rejects(executable("docker", dir), /executable file/);
+  await assert.rejects(executable("docker", join(dir, "missing")));
+});

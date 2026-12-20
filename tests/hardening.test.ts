@@ -169,10 +169,10 @@ test("BPSRUN-146 empty suite reports zero and both compiled suites reach the sel
     const count = api.requestCount;
     await promisify(execFile)(process.execPath, ["dist/src/runner/main.js"], {
       env: {
-        RR_BASE_URL: api.origin,
-        RR_OUT_DIR: out,
-        RR_RUN_ID: suite,
-        RR_SUITE: "dist/tests/" + suite + ".test.js",
+        BPS_BASE_URL: api.origin,
+        BPS_OUT_DIR: out,
+        BPS_RUN_ID: suite,
+        BPS_SUITE: "dist/tests/" + suite + ".test.js",
       },
     });
     assert.equal(api.requestCount - count, 3);
@@ -214,10 +214,10 @@ test("BPSRUN-146 runner uses the base path and withholds failure payloads", asyn
     await assert.rejects(
       promisify(execFile)(process.execPath, ["dist/src/runner/main.js"], {
         env: {
-          RR_BASE_URL: origin + "/prefix/",
-          RR_OUT_DIR: out,
-          RR_RUN_ID: suite,
-          RR_SUITE: "dist/tests/" + suite + ".test.js",
+          BPS_BASE_URL: origin + "/prefix/",
+          BPS_OUT_DIR: out,
+          BPS_RUN_ID: suite,
+          BPS_SUITE: "dist/tests/" + suite + ".test.js",
         },
       }),
       { code: 1 },

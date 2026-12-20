@@ -1,9 +1,10 @@
 // Test classification: unit
 // Review status: Not Reviewed
 // Evidence: synthetic
-// Scope: the runner's target allow-list (RR_BASE_URL, RR_ALLOWED_TARGET_HOSTS) accepts loopback by default and a non-loopback host only when it is listed exactly and uses https; it makes no network request.
+// Scope: the runner's target allow-list (BPS_BASE_URL, BPS_ALLOWED_TARGET_HOSTS, with deprecated RR_* fallback) accepts loopback by default and a non-loopback host only when it is listed exactly and uses https; it makes no network request.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { readRunnerSetting } from "../src/runner/env.js";
 import {
   resolveRunnerTarget,
   RunnerConfigError,
@@ -12,12 +13,50 @@ import {
 const UAT = "https://d111111abcdef8.cloudfront.net";
 
 describe("Given the runner target configuration", () => {
-  it("When RR_BASE_URL is missing, then it is a config error naming the variable", () => {
+  it("When BPS_BASE_URL and RR_BASE_URL are missing, then it is a config error naming both", () => {
     assert.throws(
       () => resolveRunnerTarget({}),
       (error: unknown) =>
         error instanceof RunnerConfigError &&
+        error.message.includes("BPS_BASE_URL") &&
         error.message.includes("RR_BASE_URL"),
+    );
+  });
+
+  it("When BPS_* is unset or empty, then deprecated RR_* aliases work and BPS_* takes precedence", () => {
+    assert.equal(
+      resolveRunnerTarget({
+        BPS_BASE_URL: "",
+        RR_BASE_URL: UAT,
+        BPS_ALLOWED_TARGET_HOSTS: "",
+        RR_ALLOWED_TARGET_HOSTS: "d111111abcdef8.cloudfront.net",
+      }).origin,
+      UAT,
+    );
+    assert.equal(
+      resolveRunnerTarget({
+        BPS_BASE_URL: "http://127.0.0.1:9090",
+        RR_BASE_URL: UAT,
+      }).origin,
+      "http://127.0.0.1:9090",
+    );
+    // Non-empty whitespace BPS_ALLOWED_TARGET_HOSTS must override RR_ALLOWED_TARGET_HOSTS instead of falling back.
+    assert.throws(
+      () =>
+        resolveRunnerTarget({
+          BPS_BASE_URL: UAT,
+          BPS_ALLOWED_TARGET_HOSTS: " , ",
+          RR_ALLOWED_TARGET_HOSTS: "d111111abcdef8.cloudfront.net",
+        }),
+      RunnerConfigError,
+    );
+    // Prototype keys must be ignored by readRunnerSetting.
+    const inherited = Object.create({
+      BPS_BASE_URL: "http://127.0.0.1:9090",
+    }) as Record<string, string | undefined>;
+    assert.deepEqual(
+      readRunnerSetting(inherited, "BPS_BASE_URL", "RR_BASE_URL"),
+      { value: undefined, deprecatedKey: undefined },
     );
   });
 
@@ -29,7 +68,7 @@ describe("Given the runner target configuration", () => {
       "https://127.0.0.1:8443",
     ]) {
       assert.equal(
-        resolveRunnerTarget({ RR_BASE_URL: url }).hostname,
+        resolveRunnerTarget({ BPS_BASE_URL: url }).hostname,
         new URL(url).hostname,
       );
     }
@@ -37,8 +76,8 @@ describe("Given the runner target configuration", () => {
 
   it("When a non-loopback host is listed exactly and uses https, then it is allowed", () => {
     const target = resolveRunnerTarget({
-      RR_BASE_URL: `${UAT}/api`,
-      RR_ALLOWED_TARGET_HOSTS:
+      BPS_BASE_URL: `${UAT}/api`,
+      BPS_ALLOWED_TARGET_HOSTS:
         "other.example.test, d111111abcdef8.cloudfront.net",
     });
 
@@ -49,8 +88,8 @@ describe("Given the runner target configuration", () => {
     assert.throws(
       () =>
         resolveRunnerTarget({
-          RR_BASE_URL: UAT,
-          RR_ALLOWED_TARGET_HOSTS: "other.example.test",
+          BPS_BASE_URL: UAT,
+          BPS_ALLOWED_TARGET_HOSTS: "other.example.test",
         }),
       RunnerConfigError,
     );
@@ -58,14 +97,14 @@ describe("Given the runner target configuration", () => {
 
   it("When a non-loopback host is used with an empty allow-list, then it is refused", () => {
     assert.throws(
-      () => resolveRunnerTarget({ RR_BASE_URL: UAT }),
-      /RR_ALLOWED_TARGET_HOSTS/,
+      () => resolveRunnerTarget({ BPS_BASE_URL: UAT }),
+      /BPS_ALLOWED_TARGET_HOSTS.*RR_ALLOWED_TARGET_HOSTS/,
     );
     assert.throws(
       () =>
         resolveRunnerTarget({
-          RR_BASE_URL: UAT,
-          RR_ALLOWED_TARGET_HOSTS: " , ",
+          BPS_BASE_URL: UAT,
+          BPS_ALLOWED_TARGET_HOSTS: " , ",
         }),
       RunnerConfigError,
     );
@@ -75,8 +114,8 @@ describe("Given the runner target configuration", () => {
     assert.throws(
       () =>
         resolveRunnerTarget({
-          RR_BASE_URL: "http://d111111abcdef8.cloudfront.net",
-          RR_ALLOWED_TARGET_HOSTS: "d111111abcdef8.cloudfront.net",
+          BPS_BASE_URL: "http://d111111abcdef8.cloudfront.net",
+          BPS_ALLOWED_TARGET_HOSTS: "d111111abcdef8.cloudfront.net",
         }),
       /https/,
     );
@@ -91,8 +130,8 @@ describe("Given the runner target configuration", () => {
       assert.throws(
         () =>
           resolveRunnerTarget({
-            RR_BASE_URL: UAT,
-            RR_ALLOWED_TARGET_HOSTS: hosts,
+            BPS_BASE_URL: UAT,
+            BPS_ALLOWED_TARGET_HOSTS: hosts,
           }),
         /wildcard/i,
       );
@@ -108,7 +147,7 @@ describe("Given the runner target configuration", () => {
       "ftp://127.0.0.1",
     ]) {
       assert.throws(
-        () => resolveRunnerTarget({ RR_BASE_URL: url }),
+        () => resolveRunnerTarget({ BPS_BASE_URL: url }),
         RunnerConfigError,
       );
     }
@@ -117,8 +156,8 @@ describe("Given the runner target configuration", () => {
   it("When a host is listed with a different case, then it still matches exactly", () => {
     assert.equal(
       resolveRunnerTarget({
-        RR_BASE_URL: UAT,
-        RR_ALLOWED_TARGET_HOSTS: "D111111ABCDEF8.CloudFront.net",
+        BPS_BASE_URL: UAT,
+        BPS_ALLOWED_TARGET_HOSTS: "D111111ABCDEF8.CloudFront.net",
       }).origin,
       UAT,
     );
