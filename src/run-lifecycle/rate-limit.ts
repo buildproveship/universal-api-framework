@@ -1,3 +1,5 @@
+import { raceWithAbort } from "../shared/abort.js";
+
 export interface Clock {
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -33,31 +35,16 @@ export function createRateLimiter(
         await clock.sleep(wait);
         return;
       }
-      const sleepPromise = clock.sleep(wait);
-      // Suppress unhandled late rejection if abort settles the race first.
-      void sleepPromise.catch(() => undefined);
-      let onAbort: (() => void) | undefined;
-      try {
-        await Promise.race([
-          sleepPromise,
-          new Promise<never>((_, reject) => {
-            onAbort = () => {
-              if (nextSlot === reservedNextSlot) nextSlot = previousNextSlot;
-              reject(
-                signal.reason instanceof Error
-                  ? signal.reason
-                  : new DOMException(
-                      "The operation was aborted.",
-                      "AbortError",
-                    ),
-              );
-            };
-            signal.addEventListener("abort", onAbort, { once: true });
-          }),
-        ]);
-      } finally {
-        if (onAbort) signal.removeEventListener("abort", onAbort);
-      }
+      await raceWithAbort(
+        signal,
+        () => clock.sleep(wait),
+        () => {
+          if (nextSlot === reservedNextSlot) nextSlot = previousNextSlot;
+          return signal.reason instanceof Error
+            ? signal.reason
+            : new DOMException("The operation was aborted.", "AbortError");
+        },
+      );
     },
   };
 }

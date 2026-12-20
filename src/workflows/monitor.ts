@@ -1,5 +1,5 @@
-import { addAbortListener } from "node:events";
 import canonicalize from "canonicalize";
+import { raceWithAbort } from "../shared/abort.js";
 import { looksSecret } from "../redaction.js";
 import { z } from "zod";
 const routingId = z.union([
@@ -53,27 +53,8 @@ interface Ports {
 }
 // Bound the wait even when the adapter ignores cancellation. Late settlement cannot
 // mutate the occurrence or acknowledge a pending notification.
-async function bounded<T>(
-  signal: AbortSignal,
-  start: () => Promise<T>,
-): Promise<T> {
-  signal.throwIfAborted();
-  const operation = start();
-  // Observe late failures even when cancellation wins. Race the original so early failures still propagate.
-  void operation.catch(() => undefined);
-  let listener: ReturnType<typeof addAbortListener> | undefined;
-  const stopped = new Promise<never>((_, reject) => {
-    listener = addAbortListener(signal, () => {
-      reject(new Error("Monitor stopped"));
-    });
-  });
-  try {
-    const result = await Promise.race([stopped, operation]);
-    signal.throwIfAborted();
-    return result;
-  } finally {
-    listener?.[Symbol.dispose]();
-  }
+function bounded<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
+  return raceWithAbort(signal, start, () => new Error("Monitor stopped"));
 }
 // One instance per approved monitor. Scheduling and destination credentials belong to the host.
 const counter = z.int().nonnegative();

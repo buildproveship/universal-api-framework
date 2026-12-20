@@ -111,3 +111,80 @@ test("failed startup removes temporary data even when settlement cannot be verif
   );
   assert.equal(existsSync(root), false);
 });
+
+test("M8 inspectCommand and cleanupOwnedResources attach static secret-safe error codes", async () => {
+  const { inspectCommand } =
+    await import("../../performance/platform-engine.ts");
+  const { cleanupOwnedResources } =
+    await import("../../performance/platform-cleanup.ts");
+  await assert.rejects(
+    inspectCommand("/nonexistent-docker-binary", {}, ["version"], 1000),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "Docker inspection failed");
+      assert.equal(
+        (error as { code?: unknown }).code,
+        "ERR_DOCKER_INSPECT_NOT_FOUND",
+      );
+      return true;
+    },
+  );
+  await assert.rejects(
+    inspectCommand(process.execPath, {}, ["-e", "process.exit(0)"], 1000, 1),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "Docker inspection failed");
+      assert.equal(
+        (error as { code?: unknown }).code,
+        "ERR_DOCKER_INSPECT_TIMEOUT",
+      );
+      return true;
+    },
+  );
+
+  const owned = {
+    Id: "c1",
+    Config: {
+      Labels: {
+        "com.docker.compose.project": "rrk6-test",
+        "releaseready.performance.owner": "owner",
+        "com.docker.compose.service": "gateway",
+      },
+    },
+  };
+  await assert.rejects(
+    cleanupOwnedResources({
+      resources: () =>
+        Promise.resolve({ container: [owned], network: [], volume: [] }),
+      json: () => Promise.resolve([owned]),
+      run: () =>
+        Promise.reject(
+          Object.assign(new Error("Bearer sk_test_secret_leak"), {
+            code: "ECONNREFUSED",
+          }),
+        ),
+      project: "rrk6-test",
+      owner: "owner",
+      settleDelay: () => Promise.resolve(),
+    }),
+    (error: unknown) => {
+      const settlement = (
+        error as {
+          settlement?: {
+            cleanupFailures?: { errorCode?: string; reason: string }[];
+          };
+        }
+      ).settlement;
+      assert.ok(settlement?.cleanupFailures?.length);
+      assert.equal(
+        settlement.cleanupFailures[0]?.errorCode,
+        "ERR_CLEANUP_NETWORK_ERROR",
+      );
+      assert.doesNotMatch(
+        JSON.stringify(settlement),
+        /sk_test_secret_leak|Bearer/,
+      );
+      return true;
+    },
+  );
+});

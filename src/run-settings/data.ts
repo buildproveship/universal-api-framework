@@ -1,3 +1,4 @@
+import { classifyErrorCategory } from "../shared/error-code.js";
 import type { Scope } from "./types.js";
 
 export type LeaseOutcome = "succeeded" | "failed" | "cancelled" | "not-used";
@@ -19,6 +20,7 @@ export type ReserveResult =
       readonly blocked: readonly {
         readonly ref: string;
         readonly reason: string;
+        readonly errorCode?: string;
       }[];
     };
 
@@ -29,7 +31,7 @@ export async function reserveLeases(
   client: LeaseClient,
 ): Promise<ReserveResult> {
   const leases: Record<string, string> = {};
-  const blocked: { ref: string; reason: string }[] = [];
+  const blocked: { ref: string; reason: string; errorCode?: string }[] = [];
   const seen = new Set<string>();
   const uniqueRefs: string[] = [];
   for (const ref of refs) {
@@ -44,9 +46,18 @@ export async function reserveLeases(
   for (const ref of uniqueRefs) {
     const reservation = await client
       .reserve(ref, scope)
-      .catch(() => ({ status: "unavailable" }) as const);
+      .catch((error: unknown) => ({
+        status: "unavailable" as const,
+        errorCode: `ERR_DATA_LEASE_${classifyErrorCategory(error).toUpperCase()}`,
+      }));
     if (reservation.status === "reserved") leases[ref] = reservation.leaseId;
-    else blocked.push({ ref, reason: `lease-${reservation.status}` });
+    else if ("errorCode" in reservation) {
+      blocked.push({
+        ref,
+        reason: `lease-${reservation.status}`,
+        errorCode: reservation.errorCode,
+      });
+    } else blocked.push({ ref, reason: `lease-${reservation.status}` });
   }
   if (blocked.length === 0) return { ok: true, leases };
   await Promise.allSettled(

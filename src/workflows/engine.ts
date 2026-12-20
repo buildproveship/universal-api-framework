@@ -54,15 +54,28 @@ function authorize(
   )
     throw new Error("Access denied");
 }
+const MAX_RUNS_PER_TENANT = 256;
+interface TenantState {
+  runs: Map<string, Entry>;
+  registry: ReturnType<typeof createRunRegistry>;
+}
+interface SupervisorState {
+  tenants: Map<string, TenantState>;
+}
 // Authentication and approval lookup are supplied by the host, never by a suite.
 // Keep this in the trusted supervisor when replacing CI workers or portal adapters.
-const supervisors = new WeakMap<
-  object,
-  { runs: Map<string, Entry>; registry: ReturnType<typeof createRunRegistry> }
->();
+const supervisors = new WeakMap<object, SupervisorState>();
+function tenantBucket(state: SupervisorState, customerId: string): TenantState {
+  let bucket = state.tenants.get(customerId);
+  if (!bucket) {
+    bucket = { runs: new Map(), registry: createRunRegistry() };
+    state.tenants.set(customerId, bucket);
+  }
+  return bucket;
+}
 export function createRunSupervisor() {
   const handle = Object.freeze({ kind: "run-supervisor" as const });
-  supervisors.set(handle, { runs: new Map(), registry: createRunRegistry() });
+  supervisors.set(handle, { tenants: new Map() });
   return handle;
 }
 export function createLocalEngine(
@@ -76,12 +89,13 @@ export function createLocalEngine(
 ) {
   const state = supervisors.get(supervisor);
   if (!state) throw new Error("Unknown supervisor");
-  const { runs, registry } = state;
+  const { tenants } = state;
   function entry(identity: Access, id: string, action: "read" | "cancel") {
-    const e = runs.get(id);
-    if (!e) throw new Error("Access denied");
+    const bucket = tenants.get(identity.customerId);
+    const e = bucket?.runs.get(id);
+    if (!bucket || !e) throw new Error("Access denied");
     authorize(identity, e.scope, action);
-    return e;
+    return { bucket, entry: e };
   }
   return {
     async submit(identity: Access, input: unknown) {
@@ -113,15 +127,16 @@ export function createLocalEngine(
         snapshot.limits.maxConcurrency > 8
       )
         throw new Error("Unsupported local run prerequisites");
-      const ticket = registry.submit({
+      const bucket = tenantBucket(state, scope.customerId);
+      const ticket = bucket.registry.submit({
         retryKey: JSON.stringify([scope, retryKey]),
         inputsHash: sha256(
           JSON.stringify([suite, revision, origin, source, snapshot.hash]),
         ),
       });
       if (ticket.status !== "accepted") return ticket;
-      if (runs.size >= 256) {
-        registry.forget(ticket.runId);
+      if (bucket.runs.size >= MAX_RUNS_PER_TENANT) {
+        bucket.registry.forget(ticket.runId);
         throw new Error(
           "Local run capacity reached. Dispose completed runs first.",
         );
@@ -156,7 +171,7 @@ export function createLocalEngine(
         ],
         { ...snapshot.limits, signal: controller.signal },
       );
-      runs.set(ticket.runId, {
+      bucket.runs.set(ticket.runId, {
         scope,
         revision,
         settingsHash: snapshot.hash,
@@ -170,7 +185,7 @@ export function createLocalEngine(
       return ticket;
     },
     async read(identity: Access, id: string) {
-      const e = entry(identity, id, "read");
+      const { entry: e } = entry(identity, id, "read");
       const result = await e.finished;
       authorize(identity, e.scope, "read");
       return structuredClone({
@@ -184,14 +199,17 @@ export function createLocalEngine(
       });
     },
     async dispose(identity: Access, id: string) {
-      const e = entry(identity, id, "cancel");
+      const { bucket, entry: e } = entry(identity, id, "cancel");
       await e.finished;
       await e.settled();
-      registry.forget(id);
-      runs.delete(id);
+      bucket.registry.forget(id);
+      bucket.runs.delete(id);
+      if (bucket.runs.size === 0 && bucket.registry.size === 0) {
+        tenants.delete(e.scope.customerId);
+      }
     },
     cancel(identity: Access, id: string) {
-      entry(identity, id, "cancel").controller.abort();
+      entry(identity, id, "cancel").entry.controller.abort();
     },
   };
 }

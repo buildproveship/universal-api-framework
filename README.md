@@ -26,7 +26,7 @@ pnpm run check
 `pnpm run check` is the one command that must pass before a change merges. It runs
 `typecheck` (strict TypeScript over `src`, the tests, the performance harness and
 the k6 scripts), `lint` (ESLint with type-checked typescript-eslint rules),
-`format:check` (Prettier) and `pnpm test`. `pnpm run test:full` adds `pnpm run test:performance` (k6), run on the Mac during testing.
+`format:check` (Prettier), `check:guardrails`, `check:arch` and `pnpm test`. `pnpm run test:full` adds `pnpm run test:performance` (k6), run on the Mac during testing.
 
 Dependency installation needs access to the npm registry. After installation,
 type checking and smoke execution need no remote service, credentials, environment
@@ -55,6 +55,8 @@ docker run --rm --read-only --tmpfs /tmp -e RR_BASE_URL=http://127.0.0.1:8080 -v
 | `RR_SUITE`                | no                                 | `dist/tests/smoke.test.js` (default) or `dist/tests/api-e2e.test.js`.     |
 | `RR_RUN_ID`               | no                                 | Run folder name. Default a generated UUID.                                |
 | `RR_OUT_DIR`              | no                                 | Output root. Default `/out`.                                              |
+
+Migration plan: the `RR_*` variable names remain active for backwards compatibility with existing runner callers; migrating them to `BPS_*` aliases/defaults is planned for a future breaking major CLI release (not renamed in minor debt batches).
 
 Both suites send GET requests under the configured base path and expect the synthetic health and widget contract. Queries and fragments are refused. Only standalone local tests start a fixture and exercise the rejected POST. The container must be able to reach the target from its own network namespace. Mount a directory writable by the node user at /out. The API suite writes report.json there under the run ID without Git metadata.
 

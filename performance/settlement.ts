@@ -4,6 +4,7 @@
 export interface CleanupFailure {
   operation: string;
   reason: string;
+  errorCode?: string;
 }
 interface RemainingResource {
   kind: string;

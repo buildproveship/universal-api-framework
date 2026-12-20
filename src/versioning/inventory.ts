@@ -29,6 +29,14 @@ export interface OperationInfo {
   /** Status code to the canonical text of its resolved JSON schema ("" when the response has no body). */
   readonly responses: Readonly<Record<string, string>>;
   readonly security: readonly string[];
+  /**
+   * Full OpenAPI Security Requirement Objects (array items are logical OR; keys
+   * within an item are logical AND with sorted, deduplicated OAuth scope names).
+   * Preserves empty `{}` optional-auth alternatives alongside the existing `security` scheme-name list.
+   */
+  readonly securityRequirements?: readonly Readonly<
+    Record<string, readonly string[]>
+  >[];
 }
 
 export interface InventoryProblem {
@@ -152,6 +160,26 @@ function jsonSchema(
   return fingerprint(root, media.schema, `${pointer}/content`, problems);
 }
 
+function securityRequirementsOf(
+  requirements: unknown,
+): readonly Readonly<Record<string, readonly string[]>>[] {
+  if (!Array.isArray(requirements)) return [];
+  return requirements.filter(isObject).map((entry) => {
+    const normalized: Record<string, readonly string[]> = {};
+    for (const key of Object.keys(entry).sort()) {
+      const rawScopes = entry[key];
+      normalized[key] = Array.isArray(rawScopes)
+        ? [
+            ...new Set(
+              rawScopes.filter((s): s is string => typeof s === "string"),
+            ),
+          ].sort()
+        : [];
+    }
+    return normalized;
+  });
+}
+
 function securityNames(requirements: unknown): string[] {
   if (!Array.isArray(requirements)) return [];
   return [
@@ -259,6 +287,9 @@ export function buildInventory(doc: Json): {
           : {}),
         responses,
         security: securityNames(op.security ?? doc.security),
+        securityRequirements: securityRequirementsOf(
+          op.security ?? doc.security,
+        ),
       };
     },
   );
