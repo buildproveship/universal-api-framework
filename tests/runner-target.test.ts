@@ -23,12 +23,10 @@ describe("Given the runner target configuration", () => {
     );
   });
 
-  it("When BPS_* is unset or empty, then deprecated RR_* aliases work and BPS_* takes precedence", () => {
+  it("When BPS_* is unset, then deprecated RR_* aliases work and BPS_* (including empty) takes precedence", () => {
     assert.equal(
       resolveRunnerTarget({
-        BPS_BASE_URL: "",
         RR_BASE_URL: UAT,
-        BPS_ALLOWED_TARGET_HOSTS: "",
         RR_ALLOWED_TARGET_HOSTS: "d111111abcdef8.cloudfront.net",
       }).origin,
       UAT,
@@ -39,6 +37,61 @@ describe("Given the runner target configuration", () => {
         RR_BASE_URL: UAT,
       }).origin,
       "http://127.0.0.1:9090",
+    );
+    // Explicit empty BPS_ALLOWED_TARGET_HOSTS must fail closed and never fall back to RR_ALLOWED_TARGET_HOSTS.
+    assert.deepEqual(
+      readRunnerSetting(
+        {
+          BPS_ALLOWED_TARGET_HOSTS: "",
+          RR_ALLOWED_TARGET_HOSTS: "staging.internal.example",
+        },
+        "BPS_ALLOWED_TARGET_HOSTS",
+        "RR_ALLOWED_TARGET_HOSTS",
+      ),
+      { value: "", deprecatedKey: undefined },
+    );
+    assert.throws(
+      () =>
+        resolveRunnerTarget({
+          BPS_BASE_URL: "https://staging.internal.example",
+          BPS_ALLOWED_TARGET_HOSTS: "",
+          RR_ALLOWED_TARGET_HOSTS: "staging.internal.example",
+        }),
+      RunnerConfigError,
+    );
+    assert.equal(
+      resolveRunnerTarget({
+        BPS_BASE_URL: "http://127.0.0.1:9090",
+        BPS_ALLOWED_TARGET_HOSTS: "",
+        RR_ALLOWED_TARGET_HOSTS: "staging.internal.example",
+      }).origin,
+      "http://127.0.0.1:9090",
+    );
+    // Explicit empty BPS_BASE_URL must fail closed and never fall back to RR_BASE_URL.
+    assert.deepEqual(
+      readRunnerSetting(
+        { BPS_BASE_URL: "", RR_BASE_URL: "http://127.0.0.1:9090" },
+        "BPS_BASE_URL",
+        "RR_BASE_URL",
+      ),
+      { value: "", deprecatedKey: undefined },
+    );
+    assert.throws(
+      () =>
+        resolveRunnerTarget({
+          BPS_BASE_URL: "",
+          RR_BASE_URL: "http://127.0.0.1:9090",
+        }),
+      RunnerConfigError,
+    );
+    // Explicit empty deprecated RR_* alias is treated as unset without emitting a deprecation warning.
+    assert.deepEqual(
+      readRunnerSetting(
+        { RR_ALLOWED_TARGET_HOSTS: "" },
+        "BPS_ALLOWED_TARGET_HOSTS",
+        "RR_ALLOWED_TARGET_HOSTS",
+      ),
+      { value: undefined, deprecatedKey: undefined },
     );
     // Non-empty whitespace BPS_ALLOWED_TARGET_HOSTS must override RR_ALLOWED_TARGET_HOSTS instead of falling back.
     assert.throws(

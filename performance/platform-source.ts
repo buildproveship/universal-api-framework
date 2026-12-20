@@ -9,7 +9,7 @@ import {
   readdir,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, dirname, isAbsolute } from "node:path";
+import { join, dirname, isAbsolute, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { readDockerBinEnv } from "./env.ts";
 import { check, runtimeConfig } from "./platform-model.ts";
@@ -41,6 +41,13 @@ export async function executable(
 ): Promise<string> {
   if (name === "docker" && dockerBin !== undefined) {
     check(isAbsolute(dockerBin), "BPS_DOCKER_BIN must be an absolute path");
+    const trustedDirs = new Set(
+      trustedDirectories().map((directory) => resolve(directory)),
+    );
+    check(
+      trustedDirs.has(dirname(resolve(dockerBin))),
+      "BPS_DOCKER_BIN must reside in a trusted directory",
+    );
     const path = await realpath(dockerBin);
     check(
       (await lstat(path)).isFile(),

@@ -60,17 +60,13 @@ describe("Given the runner entrypoint", () => {
     });
   });
 
-  it("When BPS_* variables are unset or empty, then deprecated RR_* aliases work and only variable names are logged", async () => {
+  it("When BPS_* variables are unset, then deprecated RR_* aliases work and only variable names are logged", async () => {
     const lines: string[] = [];
     const code = await runRunner(
       {
-        BPS_BASE_URL: "",
         RR_BASE_URL: "http://127.0.0.1:8080",
-        BPS_RUN_ID: "",
         RR_RUN_ID: "run-rr-alias",
-        BPS_OUT_DIR: "",
         RR_OUT_DIR: out,
-        BPS_SUITE: "",
         RR_SUITE: "dist/tests/smoke.test.js",
         RR_API_TOKEN: "rr-alias-secret-token",
       },
@@ -87,6 +83,93 @@ describe("Given the runner entrypoint", () => {
     const summary = readSummary("run-rr-alias");
     assert.equal(summary.runId, "run-rr-alias");
     assert.equal(summary.exitCode, 0);
+  });
+
+  it("When BPS_* variables are explicitly empty, then they fail closed instead of falling back to RR_* aliases", async () => {
+    const cases: { name: string; env: Record<string, string> }[] = [
+      {
+        name: "BPS_BASE_URL",
+        env: {
+          BPS_BASE_URL: "",
+          RR_BASE_URL: "http://127.0.0.1:8080",
+          BPS_RUN_ID: "run-empty-base-url",
+          BPS_OUT_DIR: out,
+        },
+      },
+      {
+        name: "BPS_ALLOWED_TARGET_HOSTS",
+        env: {
+          BPS_BASE_URL: "https://staging.internal.example",
+          BPS_ALLOWED_TARGET_HOSTS: "",
+          RR_ALLOWED_TARGET_HOSTS: "staging.internal.example",
+          BPS_RUN_ID: "run-empty-allowed-hosts",
+          BPS_OUT_DIR: out,
+        },
+      },
+      {
+        name: "BPS_RUN_ID",
+        env: {
+          BPS_BASE_URL: "http://127.0.0.1:8080",
+          BPS_RUN_ID: "",
+          RR_RUN_ID: "run-rr-fallback",
+          BPS_OUT_DIR: out,
+        },
+      },
+      {
+        name: "BPS_SUITE",
+        env: {
+          BPS_BASE_URL: "http://127.0.0.1:8080",
+          BPS_RUN_ID: "run-empty-suite",
+          BPS_SUITE: "",
+          RR_SUITE: "dist/tests/smoke.test.js",
+          BPS_OUT_DIR: out,
+        },
+      },
+      {
+        name: "BPS_OUT_DIR",
+        env: {
+          BPS_BASE_URL: "http://127.0.0.1:8080",
+          BPS_RUN_ID: "run-empty-out-dir",
+          BPS_OUT_DIR: "",
+          RR_OUT_DIR: out,
+        },
+      },
+    ];
+    const origCwd = process.cwd();
+    try {
+      process.chdir(out);
+      for (const testCase of cases) {
+        const lines: string[] = [];
+        let ran = false;
+        const code = await runRunner(testCase.env, {
+          runSuite: () => {
+            ran = true;
+            return passing();
+          },
+          log: (line) => lines.push(line),
+        });
+        assert.equal(code, 2, `${testCase.name} should exit 2`);
+        assert.equal(ran, false, `${testCase.name} should not run suite`);
+        assert.doesNotMatch(
+          lines.join("\n"),
+          /Deprecated env var/,
+          `${testCase.name} should not fall back to RR_*`,
+        );
+      }
+    } finally {
+      process.chdir(origCwd);
+    }
+    const emptyAliasLines: string[] = [];
+    const emptyAliasCode = await runRunner(
+      {
+        BPS_BASE_URL: "http://127.0.0.1:8080",
+        RR_RUN_ID: "",
+        BPS_OUT_DIR: out,
+      },
+      { runSuite: passing, log: (line) => emptyAliasLines.push(line) },
+    );
+    assert.equal(emptyAliasCode, 0);
+    assert.doesNotMatch(emptyAliasLines.join("\n"), /Deprecated env var/);
   });
 
   it("When both BPS_* and RR_* variables are set, then BPS_* takes precedence without emitting a deprecation notice", async () => {

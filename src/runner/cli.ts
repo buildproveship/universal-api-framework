@@ -60,10 +60,13 @@ export async function runRunner(
   const runId = runIdSetting.value ?? randomUUID();
   const suite = suiteSetting.value ?? DEFAULT_SUITE;
   if (
+    outDirSetting.value === "" ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$/.test(runId) ||
     ![DEFAULT_SUITE, "dist/tests/api-e2e.test.js"].includes(suite)
   ) {
-    log("Config error: invalid run reference or unapproved suite.");
+    log(
+      "Config error: invalid run reference, output directory, or unapproved suite.",
+    );
     return 2;
   }
   const outDir = join(outDirSetting.value ?? DEFAULT_OUT_DIR, runId);
