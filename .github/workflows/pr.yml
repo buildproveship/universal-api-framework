@@ -15,7 +15,7 @@ jobs:
   ci:
     name: ci / ci
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, ARM64, bps-ci-arm64]
     timeout-minutes: 15
     steps:
       - name: Identify documentation-only changes
